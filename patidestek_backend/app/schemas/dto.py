@@ -40,12 +40,15 @@ class PointCreate(BaseModel):
     latitude: float = Field(ge=-90, le=90)
     longitude: float = Field(ge=-180, le=180)
     description: str|None = Field(default=None, max_length=500)
+class PointUpdate(PointCreate):
+    latitude: float|None = Field(default=None, ge=-90, le=90)
+    longitude: float|None = Field(default=None, ge=-180, le=180)
 class PointOut(BaseModel):
     id: int; animal_type: AnimalType; need_type: NeedType; status: PointStatus
     approximate_latitude: float; approximate_longitude: float
     exact_latitude: float|None=None; exact_longitude: float|None=None
     description: str|None=None; photo_url: str|None=None
-    claimed_by_me: bool=False; nest_count: int=0; distance_km: float|None=None; created_at: datetime|None=None
+    claimed_by_me: bool=False; is_mine: bool=False; can_reopen: bool=False; nest_count: int=0; distance_km: float|None=None; created_at: datetime|None=None
 class ReportIn(BaseModel):
     point_id: int|None=None
     reported_user_id: int|None=None

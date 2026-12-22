@@ -3,24 +3,26 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from app.core.database import get_db
-from app.core.security import hash_password, verify_password, create_token, decode_token, is_too_long
+from app.core.security import hash_password, verify_password, decode_token, is_too_long, new_session
 from app.models.entities import User, Role, FeedingPoint, FeedingLog, NeedType, PointStatus, UserReport, SupportFAQ
 from app.models.extra import ModeratorPermission, Nest, VolunteerPointTransaction
-from app.schemas.dto import RegisterIn, LoginIn, EmailIn, VerifyEmailIn, ResetPasswordIn, AvatarIn, TokenOut, UserOut, PointCreate, PointOut, ReportIn, SupportIn, TrustUpdate, RoleUpdate, FAQIn, RefreshIn
+from app.schemas.dto import RegisterIn, LoginIn, EmailIn, VerifyEmailIn, ResetPasswordIn, AvatarIn, TokenOut, UserOut, PointCreate, PointOut, PointUpdate, ReportIn, TrustUpdate, RoleUpdate, FAQIn, RefreshIn
 from app.api.deps import current_user, optional_user, verified_volunteer, require_roles, require_moderator_permission, ensure_can_manage, get_permissions, MODERATOR_DEFAULTS
 from app.services.media import save_image
 from app.services.achievements import sync_achievements
 from app.services.location import public_coordinates
 from app.services.notify import notify
 from app.services.audit import audit
-from app.services.support_ai import assistant
-from app.services import email_codes, login_guard
+from app.services import email_codes
+from app.services.throttle import wrong_passwords
 from app.services.avatars import avatar_for, can_use, catalog
 from app.core.config import settings
 
 router=APIRouter()
 BAD_CODE='Kod hatalı veya süresi dolmuş. Yeni kod isteyebilirsin.'
 LONG_PASSWORD='Şifren çok uzun. Daha kısa bir şifre seç.'
+POINTS_PER_FEEDING=10
+REOPEN_AFTER=timedelta(hours=12)
 ROLE_NAMES={Role.volunteer:'Gönüllü',Role.moderator:'Moderatör',Role.admin:'Yönetici',Role.super_admin:'Süper Yönetici'}
 
 def nest_counts(db:Session)->dict[int,int]:
@@ -76,19 +78,15 @@ def reset_password(data:ResetPasswordIn, db:Session=Depends(get_db)):
     db.commit()
     return {'message':'Şifren değiştirildi'}
 
-def new_session(user:User)->TokenOut:
-    return TokenOut(access_token=create_token(str(user.id),version=user.session_version),
-                    refresh_token=create_token(str(user.id),'refresh',timedelta(days=settings.refresh_token_expire_days),user.session_version))
-
 @router.post('/auth/login', response_model=TokenOut)
 def login(data:LoginIn, request:Request, db:Session=Depends(get_db)):
-    ip=request.client.host if request.client else '-'
-    if login_guard.is_blocked(ip,data.email): raise HTTPException(429,'Çok fazla yanlış deneme yaptın. 15 dakika sonra tekrar dene veya şifreni sıfırla.')
+    key=(request.client.host if request.client else '-',data.email.lower())
+    if wrong_passwords.blocked(key): raise HTTPException(429,'Çok fazla yanlış deneme yaptın. 15 dakika sonra tekrar dene veya şifreni sıfırla.')
     user=db.query(User).filter(func.lower(User.email)==data.email.lower()).first()
     if not user or not verify_password(data.password,user.password_hash):
-        login_guard.failed(ip,data.email)
+        wrong_passwords.hit(key)
         raise HTTPException(401,'E-posta veya parola hatalı')
-    login_guard.succeeded(ip,data.email)
+    wrong_passwords.clear(key)
     if not user.is_active: raise HTTPException(403,'Hesabınız devre dışı')
     return new_session(user)
 
@@ -139,15 +137,56 @@ def list_points(db:Session=Depends(get_db),viewer:User|None=Depends(optional_use
     # Public listing always returns coarse coordinates only.
     points=db.query(FeedingPoint).filter(FeedingPoint.status.in_([PointStatus.needed,PointStatus.claimed,PointStatus.fed])).order_by(FeedingPoint.created_at.desc()).limit(200).all()
     nests=nest_counts(db)
-    return [PointOut(id=p.id,animal_type=p.animal_type,need_type=p.need_type,status=p.status,approximate_latitude=public_coordinates(p.latitude,p.longitude,p.id)[0],approximate_longitude=public_coordinates(p.latitude,p.longitude,p.id)[1],description=p.description,photo_url=('/media/'+p.photo_path if p.photo_path else None),claimed_by_me=bool(viewer and p.status==PointStatus.claimed and p.claimed_by==viewer.id),nest_count=nests.get(p.id,0)) for p in points]
+    return [PointOut(id=p.id,animal_type=p.animal_type,need_type=p.need_type,status=p.status,approximate_latitude=public_coordinates(p.latitude,p.longitude,p.id)[0],approximate_longitude=public_coordinates(p.latitude,p.longitude,p.id)[1],description=p.description,photo_url=('/media/'+p.photo_path if p.photo_path else None),claimed_by_me=bool(viewer and p.status==PointStatus.claimed and p.claimed_by==viewer.id),is_mine=bool(viewer and p.creator_id==viewer.id),nest_count=nests.get(p.id,0)) for p in points]
+
+def reopens_at(db:Session,point:FeedingPoint)->datetime|None:
+    # Mama ve su biter; tamamlanan nokta bir süre sonra yeniden yardıma açılabilir. Yuva ihtiyacı bir kez karşılanır.
+    if point.status!=PointStatus.fed or point.need_type==NeedType.nest: return None
+    last=db.query(func.max(FeedingLog.created_at)).filter(FeedingLog.point_id==point.id).scalar()
+    if last is None: return None
+    return (last if last.tzinfo else last.replace(tzinfo=timezone.utc))+REOPEN_AFTER
+
+def own_point(db:Session,point_id:int,user:User)->FeedingPoint:
+    point=db.get(FeedingPoint,point_id)
+    if not point or point.status in (PointStatus.hidden,PointStatus.expired): raise HTTPException(404,'İlan bulunamadı')
+    if point.creator_id!=user.id: raise HTTPException(403,'Yalnızca kendi eklediğin noktayı değiştirebilirsin')
+    if point.status==PointStatus.claimed: raise HTTPException(409,'Bu nokta şu anda üstlenilmiş. Önce tamamlanmasını veya bırakılmasını bekle.')
+    return point
+
+@router.patch('/feeding-points/{point_id}')
+def update_point(point_id:int,data:PointUpdate,db:Session=Depends(get_db),user:User=Depends(verified_volunteer)):
+    point=own_point(db,point_id,user)
+    if (data.latitude is None)!=(data.longitude is None): raise HTTPException(422,'Enlem ve boylam birlikte gönderilmeli')
+    point.animal_type,point.need_type,point.description=data.animal_type,data.need_type,data.description
+    if data.latitude is not None: point.latitude,point.longitude=data.latitude,data.longitude
+    audit(db,user.id,'feeding_point.updated','feeding_point',point.id);db.commit()
+    return {'id':point.id,'status':point.status.value}
+
+@router.delete('/feeding-points/{point_id}')
+def remove_point(point_id:int,db:Session=Depends(get_db),user:User=Depends(current_user)):
+    # Geçmiş beslemeler bozulmasın diye kayıt silinmez, haritadan kaldırılır.
+    point=own_point(db,point_id,user)
+    point.status=PointStatus.expired
+    audit(db,user.id,'feeding_point.removed','feeding_point',point.id);db.commit()
+    return {'id':point.id,'status':'removed'}
+
+@router.post('/feeding-points/{point_id}/reopen')
+def reopen_point(point_id:int,db:Session=Depends(get_db),user:User=Depends(verified_volunteer)):
+    point=db.get(FeedingPoint,point_id)
+    opens=reopens_at(db,point) if point else None
+    if opens is None: raise HTTPException(409,'Bu nokta yeniden açılamaz')
+    if opens>datetime.now(timezone.utc): raise HTTPException(409,'Bu noktaya kısa süre önce yardım edildi. Son yardımdan 12 saat sonra yeniden açılabilir.')
+    point.status,point.claimed_by=PointStatus.needed,None
+    audit(db,user.id,'feeding_point.reopened','feeding_point',point.id);db.commit()
+    return {'id':point.id,'status':point.status.value}
 
 @router.get('/feeding-points/{point_id}',response_model=PointOut)
 def get_point(point_id:int, db:Session=Depends(get_db), credentials=Depends(optional_user)):
     p=db.get(FeedingPoint,point_id)
-    if not p or p.status==PointStatus.hidden: raise HTTPException(404,'İlan bulunamadı')
+    if not p or p.status in (PointStatus.hidden,PointStatus.expired): raise HTTPException(404,'İlan bulunamadı')
     lat,lon=public_coordinates(p.latitude,p.longitude,p.id)
     privileged=bool(credentials and ((credentials.is_verified and credentials.trust_level>=2) or get_permissions(db,credentials)['can_manage_feeding_points']))
-    return PointOut(id=p.id,animal_type=p.animal_type,need_type=p.need_type,status=p.status,approximate_latitude=lat,approximate_longitude=lon,exact_latitude=p.latitude if privileged else None,exact_longitude=p.longitude if privileged else None,description=p.description,photo_url=('/media/'+p.photo_path if p.photo_path else None),claimed_by_me=bool(credentials and p.status==PointStatus.claimed and p.claimed_by==credentials.id),nest_count=nest_counts(db).get(p.id,0),created_at=p.created_at)
+    return PointOut(id=p.id,animal_type=p.animal_type,need_type=p.need_type,status=p.status,approximate_latitude=lat,approximate_longitude=lon,exact_latitude=p.latitude if privileged else None,exact_longitude=p.longitude if privileged else None,description=p.description,photo_url=('/media/'+p.photo_path if p.photo_path else None),claimed_by_me=bool(credentials and p.status==PointStatus.claimed and p.claimed_by==credentials.id),is_mine=bool(credentials and p.creator_id==credentials.id),can_reopen=bool(credentials and credentials.is_verified and credentials.trust_level>=2 and reopens_at(db,p) is not None and reopens_at(db,p)<=datetime.now(timezone.utc)),nest_count=nest_counts(db).get(p.id,0),created_at=p.created_at)
 
 @router.post('/feeding-points/{point_id}/claim')
 def claim_point(point_id:int,db:Session=Depends(get_db),user:User=Depends(verified_volunteer)):
@@ -173,20 +212,22 @@ async def complete_point(point_id:int,background:BackgroundTasks,file:UploadFile
     db.add(log)
     p.status=PointStatus.fed
     db.flush()
-    # One auditable reward entry per feeding log; never award twice for one completion.
-    db.add(VolunteerPointTransaction(user_id=user.id, feeding_log_id=log.id, points=10))
+    # Her tamamlama için tek ödül kaydı. Kişinin kendi eklediği nokta puan kazandırmaz.
+    awarded = 0 if p.creator_id == user.id else POINTS_PER_FEEDING
+    if awarded: db.add(VolunteerPointTransaction(user_id=user.id, feeding_log_id=log.id, points=awarded))
+    db.flush()
     total_points = db.query(func.coalesce(func.sum(VolunteerPointTransaction.points), 0)).filter(
         VolunteerPointTransaction.user_id == user.id
-    ).scalar() + 10
+    ).scalar()
     completed = db.query(FeedingLog).filter(FeedingLog.volunteer_id == user.id).count()
     if p.need_type == NeedType.nest and not db.query(Nest).filter_by(point_id=p.id, user_id=user.id, is_active=True).first():
         db.add(Nest(point_id=p.id, user_id=user.id, note=note))
-    notify(db, [user.id], 'Puan kazandın!', 'Tamamladığın nokta için 10 puan kazandın.', 'reward', 'rewards', background=background)
+    if awarded: notify(db, [user.id], 'Puan kazandın!', f'Tamamladığın nokta için {awarded} puan kazandın.', 'reward', 'rewards', background=background)
     if p.creator_id != user.id:
         notify(db, [p.creator_id], '💚 Noktana yardım ulaştı', f'{user.full_name}, eklediğin noktayı tamamladı.', 'point', 'point', p.id, background)
     new_badges = sync_achievements(db, user.id, background)
     db.commit()
-    return {'message':'Besleme kanıtı kaydedildi','status':'fed','points_awarded':10,'total_points':total_points,'completed_feedings':completed,'new_badges':new_badges}
+    return {'message':'Besleme kanıtı kaydedildi','status':'fed','points_awarded':awarded,'total_points':total_points,'completed_feedings':completed,'new_badges':new_badges}
 
 @router.post('/reports',status_code=201)
 def report(data:ReportIn,db:Session=Depends(get_db),user:User=Depends(current_user)):
@@ -195,10 +236,6 @@ def report(data:ReportIn,db:Session=Depends(get_db),user:User=Depends(current_us
     if data.reported_user_id is not None and not db.get(User,data.reported_user_id): raise HTTPException(404,'Kullanıcı bulunamadı')
     item=UserReport(reporter_id=user.id,point_id=data.point_id,reported_user_id=data.reported_user_id,reason=data.reason,details=data.details)
     db.add(item);db.commit();db.refresh(item);return {'report_id':item.id,'status':item.status}
-
-@router.post('/support/chat')
-def support(data:SupportIn,db:Session=Depends(get_db)):
-    return assistant.answer(db,data.message)
 
 @router.post('/moderation/points/{point_id}/hide')
 def hide_point(point_id:int,db:Session=Depends(get_db),user:User=Depends(require_moderator_permission('can_manage_feeding_points'))):
@@ -216,7 +253,7 @@ def update_trust(user_id:int,data:TrustUpdate,db:Session=Depends(get_db),user:Us
 @router.patch('/admin/users/{user_id}/role')
 def update_role(user_id: int, data: RoleUpdate, db: Session = Depends(get_db), user: User = Depends(require_roles(Role.super_admin))):
     target = db.get(User, user_id)
-    if not target:
+    if not target or target.deleted_at:
         raise HTTPException(404, "Kullanıcı bulunamadı")
     if target.id == user.id:
         raise HTTPException(400, "Kendi rolünüzü değiştiremezsiniz")

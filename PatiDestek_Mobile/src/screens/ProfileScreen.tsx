@@ -49,7 +49,8 @@ export default function ProfileScreen({ user, navigate, onLogout, onAvatarChange
           <Button label="🏆 Tüm Başarımları Gör" kind="secondary" onPress={() => navigate("rewards")} />
         </>
       ) : null}
-      <Button label="Çıkış Yap" kind="secondary" onPress={onLogout} style={{ marginTop: 26 }} />
+      <Button label="⚙️ Hesap Ayarları" kind="secondary" onPress={() => navigate("account")} style={{ marginTop: 26 }} />
+      <Button label="Çıkış Yap" kind="secondary" onPress={onLogout} />
     </Screen>
   );
 }

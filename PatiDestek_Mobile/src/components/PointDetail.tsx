@@ -8,11 +8,11 @@ import { animalLabels, formatDate, needLabels, pointStatus, reportReasons } from
 import { useLoad } from "../utils/useLoad";
 import NestSection from "./NestSection";
 import PhotoPicker from "./PhotoPicker";
-import { Badge, Body, Button, Card, Chips, ConfirmModal, Field, Heading, LoadState, Message, Muted } from "./ui";
+import { Badge, Body, Button, Card, Chips, ConfirmModal, Field, Heading, LoadState, Message, Muted, Row } from "./ui";
 import { createStyles } from "../theme";
 
-export default function PointDetail({ id, onClose, onChanged }: {
-  id: number; onClose: () => void; onChanged: () => void;
+export default function PointDetail({ id, onClose, onChanged, onEdit }: {
+  id: number; onClose: () => void; onChanged: () => void; onEdit: () => void;
 }) {
   const styles = useStyles();
   const { data: point, loading, error, reload } = useLoad<FeedingPoint>(() => apiRequest(`/feeding-points/${id}`), [id]);
@@ -22,6 +22,7 @@ export default function PointDetail({ id, onClose, onChanged }: {
   const [photo, setPhoto] = useState<ImagePickerAsset | null>(null);
   const [note, setNote] = useState("");
   const [leaving, setLeaving] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [reason, setReason] = useState(reportReasons[0].value);
   const [details, setDetails] = useState("");
@@ -55,12 +56,33 @@ export default function PointDetail({ id, onClose, onChanged }: {
     return "Bu noktayı bıraktın. Başka bir gönüllü üstlenebilir.";
   });
 
+  const reopen = () => run("reopen", async () => {
+    await apiRequest(`/feeding-points/${id}/reopen`, "POST");
+    return "Nokta yeniden yardıma açıldı.";
+  });
+
+  const remove = async () => {
+    setBusy("remove");
+    setFailure("");
+    try {
+      await apiRequest(`/feeding-points/${id}`, "DELETE");
+      onChanged();
+      onClose();
+    } catch (e: any) {
+      setRemoving(false);
+      setFailure(e?.message || "Nokta kaldırılamadı.");
+    } finally {
+      setBusy("");
+    }
+  };
+
   const complete = () => run("complete", async () => {
     const result = await uploadPhotoRequest(
       `/feeding-points/${id}/complete`, photo!.uri, photo!.fileName || `besleme-${id}.jpg`, photo!.mimeType || "image/jpeg", note,
     );
     setPhoto(null);
     setNote("");
+    if (!result.points_awarded) return "Tamamlandı, teşekkürler! Kendi eklediğin nokta olduğu için puan ve rozet kazandırmaz.";
     return `Tamamlandı! ${result.points_awarded} puan kazandın.${result.new_badges.length ? ` 🏅 Yeni rozet: ${result.new_badges.join(", ")}` : ""}`;
   });
 
@@ -99,6 +121,10 @@ export default function PointDetail({ id, onClose, onChanged }: {
       <Message text={message} />
       <Message text={failure} kind="error" />
 
+      {point.is_mine && point.status !== "fed" ? <Muted>Bu noktayı sen ekledin. Tamamlayabilirsin ama puan ve rozet kazandırmaz.</Muted> : null}
+      {point.can_reopen ? (
+        <Button label="🔄 Yeniden Yardım Gerekiyor" onPress={reopen} loading={busy === "reopen"} disabled={!!busy} />
+      ) : null}
       {point.status === "needed" ? (
         <Button label="🐾 Yardımı Üstlen" onPress={claim} loading={busy === "claim"} disabled={!!busy} />
       ) : null}
@@ -127,6 +153,17 @@ export default function PointDetail({ id, onClose, onChanged }: {
       />
       {!exact ? <Muted>Konum yaklaşıktır. Kesin konum, e-postasını doğrulayan gönüllülere gösterilir.</Muted> : null}
 
+      {point.is_mine && point.status !== "claimed" ? (
+        <Row>
+          <Button label="✏️ Düzenle" kind="secondary" onPress={onEdit} disabled={!!busy} style={styles.half} />
+          <Button label="🗑️ Kaldır" kind="secondary" onPress={() => setRemoving(true)} disabled={!!busy} style={styles.half} />
+        </Row>
+      ) : null}
+      <ConfirmModal
+        visible={removing} danger title="Noktayı kaldır" text="Bu nokta haritadan kaldırılacak. Geri getiremezsin." confirmLabel="Kaldır"
+        loading={busy === "remove"} onConfirm={remove} onCancel={() => setRemoving(false)}
+      />
+
       <NestSection pointId={id} onChanged={onChanged} />
 
       {reporting ? (
@@ -145,6 +182,6 @@ export default function PointDetail({ id, onClose, onChanged }: {
 }
 
 const useStyles = createStyles((colors) => ({
-  back: { alignSelf: "flex-start", marginTop: 0 },
+  half: { flex: 1 },
   photo: { width: "100%", height: 200, borderRadius: 13, marginTop: 12, backgroundColor: colors.raised },
 }));

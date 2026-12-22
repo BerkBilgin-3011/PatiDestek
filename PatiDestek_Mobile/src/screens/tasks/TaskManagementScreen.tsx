@@ -12,8 +12,8 @@ const filters: Record<string, string[] | null> = {
   all: null,
 };
 
-export default function TaskManagementScreen({ permissions, navigate }: {
-  permissions: Permissions; navigate: Navigate;
+export default function TaskManagementScreen({ userId, permissions, navigate }: {
+  userId: number; permissions: Permissions; navigate: Navigate;
 }) {
   const { data, loading, error, reload } = useLoad<AssignedTask[]>(() => apiRequest("/moderator/tasks"), []);
   const [filter, setFilter] = useState("all");
@@ -63,7 +63,9 @@ export default function TaskManagementScreen({ permissions, navigate }: {
       <LoadState loading={loading && !data} error={error} onRetry={reload} empty={!tasks.length && "Bu durumda görev yok."} />
       {tasks.map((task) => (
         <TaskCard key={task.id} task={task} showAssignee>
-          {task.status === "submitted" && permissions.can_review_tasks ? (
+          {task.status === "submitted" && permissions.can_review_tasks && task.assigned_to === userId ? (
+            <Message text="Bu senin görevin. Başka bir yetkili incelemeli." />
+          ) : task.status === "submitted" && permissions.can_review_tasks ? (
             rejectingId === task.id ? (
               <>
                 <Field label="Reddetme nedeni" value={note} onChangeText={setNote} multiline maxLength={1000} placeholder="Gönüllünün neyi düzeltmesi gerektiğini yaz." />

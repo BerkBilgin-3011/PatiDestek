@@ -10,12 +10,16 @@ import {
 } from "react-native";
 import LocationPicker from "../components/LocationPicker";
 import PhotoPicker from "../components/PhotoPicker";
-import { Hero } from "../components/ui";
+import { Hero, LoadState, Screen } from "../components/ui";
 import { apiRequest, uploadPhotoRequest } from "../services/api";
+import type { FeedingPoint } from "../types";
 import type { Coordinates } from "../utils/device";
+import { useLoad } from "../utils/useLoad";
 import { createStyles, useColors } from "../theme";
 
 type Props = {
+  /** Verilirse yeni nokta eklenmez, bu nokta düzenlenir. */
+  editId?: number;
   onCreated: () => void;
 };
 
@@ -38,13 +42,27 @@ const needChoices: Choice[] = [
   { label: "Yuva", value: "nest", icon: "🏠" },
 ];
 
-export default function CreatePointScreen({ onCreated }: Props) {
+export default function CreatePointScreen({ editId, onCreated }: Props) {
+  const existing = useLoad<FeedingPoint | null>(() => (editId ? apiRequest(`/feeding-points/${editId}`) : Promise.resolve(null)), [editId]);
+  if (editId && !existing.data) {
+    return (
+      <Screen title="Noktayı Düzenle">
+        <LoadState loading={existing.loading} error={existing.error} onRetry={existing.reload} />
+      </Screen>
+    );
+  }
+  return <PointForm point={existing.data} onCreated={onCreated} />;
+}
+
+function PointForm({ point, onCreated }: { point: FeedingPoint | null; onCreated: () => void }) {
   const colors = useColors();
   const styles = useStyles();
-  const [animalType, setAnimalType] = useState("cat");
-  const [needType, setNeedType] = useState("food");
-  const [description, setDescription] = useState("");
-  const [location, setLocation] = useState<Coordinates | null>(null);
+  const [animalType, setAnimalType] = useState(point?.animal_type ?? "cat");
+  const [needType, setNeedType] = useState(point?.need_type ?? "food");
+  const [description, setDescription] = useState(point?.description ?? "");
+  const [location, setLocation] = useState<Coordinates | null>(
+    point?.exact_latitude != null && point.exact_longitude != null ? { latitude: point.exact_latitude, longitude: point.exact_longitude } : null,
+  );
   const [photo, setPhoto] = useState<ImagePickerAsset | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -67,7 +85,7 @@ export default function CreatePointScreen({ onCreated }: Props) {
     setLoading(true);
 
     try {
-      const created = await apiRequest<any>("/feeding-points", "POST", {
+      const created = await apiRequest<any>(point ? `/feeding-points/${point.id}` : "/feeding-points", point ? "PATCH" : "POST", {
         animal_type: animalType,
         need_type: needType,
         ...location,
@@ -138,7 +156,10 @@ export default function CreatePointScreen({ onCreated }: Props) {
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
     >
-      <Hero title="Besleme Noktası Oluştur" subtitle="Yardım bekleyen dostlarımız için yeni bir nokta bildir." />
+      <Hero
+        title={point ? "Noktayı Düzenle" : "Besleme Noktası Oluştur"}
+        subtitle={point ? "Değişen bilgileri güncelle." : "Yardım bekleyen dostlarımız için yeni bir nokta bildir."}
+      />
 
       <Text style={styles.label}>Hangi hayvan için?</Text>
       {renderChoices(animalChoices, animalType, setAnimalType)}
@@ -161,7 +182,7 @@ export default function CreatePointScreen({ onCreated }: Props) {
       />
       <Text style={styles.counter}>{description.length}/500</Text>
 
-      <Text style={styles.label}>Fotoğraf (isteğe bağlı)</Text>
+      <Text style={styles.label}>{point?.photo_url ? "Yeni fotoğraf (isteğe bağlı)" : "Fotoğraf (isteğe bağlı)"}</Text>
       <PhotoPicker photo={photo} onChange={setPhoto} />
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -175,7 +196,7 @@ export default function CreatePointScreen({ onCreated }: Props) {
         {loading ? (
           <ActivityIndicator color={colors.onAccent} />
         ) : (
-          <Text style={styles.submitText}>Besleme Noktasını Oluştur</Text>
+          <Text style={styles.submitText}>{point ? "Değişiklikleri Kaydet" : "Besleme Noktasını Oluştur"}</Text>
         )}
       </Pressable>
     </ScrollView>

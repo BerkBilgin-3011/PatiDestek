@@ -163,7 +163,7 @@ def test_nests(client, make_user):
 
 def test_completing_nest_point_adds_nest(client, make_user):
     _, vh = make_user('ayse')
-    pid = add_point(client, vh, 'nest')
+    pid = add_point(client, make_user('can')[1], 'nest')
     client.post(f'{API}/feeding-points/{pid}/claim', headers=vh)
     badges = client.post(f'{API}/feeding-points/{pid}/complete', headers=vh, files=photo()).json()['new_badges']
     assert 'Besleme Ustası I' in badges and 'Yuva Mimarı I' in badges

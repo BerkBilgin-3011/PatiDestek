@@ -30,6 +30,7 @@ class User(Base):
     avatar: Mapped[str|None]=mapped_column(String(30), nullable=True)
     # Artırıldığında kişinin eski oturumlarının tümü geçersiz olur.
     session_version: Mapped[int]=mapped_column(Integer, default=0, server_default='0')
+    deleted_at: Mapped[datetime|None]=mapped_column(DateTime(timezone=True), nullable=True)
     violation_count: Mapped[int]=mapped_column(Integer, default=0)
     created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True), default=utcnow)
     points: Mapped[list['FeedingPoint']] = relationship(

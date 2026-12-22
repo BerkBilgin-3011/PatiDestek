@@ -359,7 +359,7 @@ export default function App() {
     return (
       <SafeAreaProvider>
         <StatusBar style="light" />
-        <MainTabs user={user} onLogout={() => logout()} onVerify={() => { setEmail(user.email); setPassword(''); goTo('verify'); }} />
+        <MainTabs user={user} onLogout={() => logout()} onDeleted={() => logout('login', 'Hesabın silindi.')} onVerify={() => { setEmail(user.email); setPassword(''); goTo('verify'); }} />
       </SafeAreaProvider>
     );
   }

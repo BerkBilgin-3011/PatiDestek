@@ -24,7 +24,7 @@ REPORT_STATUSES = ('open', 'resolved', 'dismissed')
 @router.get('/users/me/permissions')
 def my_permissions(db: Session = Depends(get_db), user: User = Depends(current_user)):
     return {'role': user.role.value, 'trust_level': user.trust_level, 'is_verified': user.is_verified,
-            'avatar': avatar_for(user.id, user.role, user.avatar), 'permissions': get_permissions(db, user)}
+            'avatar': avatar_for(user.id, user.role, user.avatar), 'full_name': user.full_name, 'permissions': get_permissions(db, user)}
 
 
 def user_summary(db: Session, item: User) -> dict:
@@ -54,14 +54,14 @@ def user_summary(db: Session, item: User) -> dict:
 @router.get('/moderator/users')
 def list_users(db: Session = Depends(get_db),
                user: User = Depends(require_moderator_permission('can_view_users'))):
-    return [user_summary(db, item) for item in db.query(User).order_by(User.created_at.desc()).all()]
+    return [user_summary(db, item) for item in db.query(User).filter(User.deleted_at.is_(None)).order_by(User.created_at.desc()).all()]
 
 
 @router.get('/moderator/users/{user_id}')
 def user_detail(user_id: int, db: Session = Depends(get_db),
                 user: User = Depends(require_moderator_permission('can_view_users'))):
     item = db.get(User, user_id)
-    if not item:
+    if not item or item.deleted_at:
         raise HTTPException(404, 'Kullanıcı bulunamadı')
     tasks = db.query(AssignedTask).filter(AssignedTask.assigned_to == item.id).order_by(
         AssignedTask.created_at.desc()).limit(5).all()
@@ -227,7 +227,7 @@ def release_point(point_id: int, db: Session = Depends(get_db),
 def admin_analytics(db: Session = Depends(get_db),
                     user: User = Depends(require_roles(Role.admin, Role.super_admin))):
     week_ago = datetime.now(timezone.utc) - timedelta(days=7)
-    roles = dict(db.query(User.role, func.count(User.id)).group_by(User.role).all())
+    roles = dict(db.query(User.role, func.count(User.id)).filter(User.deleted_at.is_(None)).group_by(User.role).all())
     points = dict(db.query(FeedingPoint.status, func.count(FeedingPoint.id)).group_by(FeedingPoint.status).all())
     tasks = dict(db.query(AssignedTask.status, func.count(AssignedTask.id)).group_by(AssignedTask.status).all())
     return {

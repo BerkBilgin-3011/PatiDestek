@@ -84,7 +84,7 @@ export const pointStatus: Record<string, Status & { marker: string }> = {
   claimed: { label: "Üstlenildi", color: tones.blue, marker: markers.blue },
   fed: { label: "Tamamlandı", color: tones.green, marker: markers.green },
   hidden: { label: "Gizli", color: tones.gray, marker: markers.gray },
-  expired: { label: "Süresi doldu", color: tones.gray, marker: markers.gray },
+  expired: { label: "Kaldırıldı", color: tones.gray, marker: markers.gray },
 };
 export const taskStatus: Record<string, Status> = {
   pending: { label: "Bekliyor", color: tones.orange },

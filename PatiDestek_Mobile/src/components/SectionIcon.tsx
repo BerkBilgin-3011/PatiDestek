@@ -15,6 +15,7 @@ const icons: Partial<Record<RouteName, string>> = {
   rewards: "🏆",
   notifications: "🔔",
   support: "💬",
+  manageSupport: "💬",
   profile: "🧑",
   manageTasks: "📋",
   manageCampaigns: "📣",

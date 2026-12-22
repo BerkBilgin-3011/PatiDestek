@@ -89,7 +89,7 @@ def leaderboard(limit: int = 10, db: Session = Depends(get_db), user: User = Dep
 
 def _visible_point(db: Session, point_id: int) -> FeedingPoint:
     point = db.get(FeedingPoint, point_id)
-    if not point or point.status == PointStatus.hidden:
+    if not point or point.status in (PointStatus.hidden, PointStatus.expired):
         raise HTTPException(404, 'İlan bulunamadı')
     return point
 

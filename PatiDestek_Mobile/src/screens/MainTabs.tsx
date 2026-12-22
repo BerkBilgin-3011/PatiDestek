@@ -15,8 +15,9 @@ import ManagementScreen from "./admin/ManagementScreen";
 import PointManagementScreen from "./admin/PointManagementScreen";
 import ReportsScreen from "./admin/ReportsScreen";
 import StatsScreen from "./admin/StatsScreen";
+import SupportRequestsScreen from "./admin/SupportRequestsScreen";
 import UserDetailScreen from "./admin/UserDetailScreen";
-import ComingSoonScreen from "./ComingSoonScreen";
+import AccountScreen from "./AccountScreen";
 import CreatePointScreen from "./CreatePointScreen";
 import EmergencyDetailScreen from "./emergency/EmergencyDetailScreen";
 import EmergencyFormScreen from "./emergency/EmergencyFormScreen";
@@ -27,6 +28,7 @@ import ModeratorPermissionsScreen from "./ModeratorPermissionsScreen";
 import NotificationsScreen from "./NotificationsScreen";
 import ProfileScreen from "./ProfileScreen";
 import RewardsScreen from "./RewardsScreen";
+import SupportScreen from "./support/SupportScreen";
 import CampaignScreen from "./tasks/CampaignScreen";
 import MyTasksScreen from "./tasks/MyTasksScreen";
 import TaskFormScreen from "./tasks/TaskFormScreen";
@@ -48,9 +50,11 @@ const tabs: { id: RouteName; label: string }[] = [
 ];
 const managementTab = { id: "management" as RouteName, label: "Yönetim" };
 
-type Access = Pick<CurrentUser, "role" | "trust_level" | "is_verified" | "avatar"> & { permissions: Permissions };
+type Access = Pick<CurrentUser, "role" | "trust_level" | "is_verified" | "avatar" | "full_name"> & { permissions: Permissions };
 
-export default function MainTabs({ user: account, onLogout, onVerify }: { user: CurrentUser; onLogout: () => void; onVerify: () => void }) {
+export default function MainTabs({ user: account, onLogout, onVerify, onDeleted }: {
+  user: CurrentUser; onLogout: () => void; onVerify: () => void; onDeleted: () => void;
+}) {
   const insets = useSafeAreaInsets();
   // Sayfa yenilendiğinde kullanıcı aynı ekranda kalır.
   const [stack, setStack] = useState<Route[]>(() => (IS_WEB && window.history.state?.stack) || HOME);
@@ -157,9 +161,9 @@ export default function MainTabs({ user: account, onLogout, onVerify }: { user: 
     tasks: () => <MyTasksScreen permissions={permissions} navigate={navigate} />,
     profile: () => <ProfileScreen user={user} navigate={navigate} onLogout={onLogout} onAvatarChange={access.reload} />,
     management: () => <ManagementScreen role={user.role} permissions={permissions} navigate={navigate} />,
-    createPoint: () => <CreatePointScreen onCreated={() => navigate("map", undefined, { replace: true })} />,
+    createPoint: () => <CreatePointScreen key={route.id} editId={route.id} onCreated={() => navigate("map", route.id ? { id: route.id } : undefined, { replace: true })} />,
     createTask: () => <TaskFormScreen draftId={route.id} user={user} permissions={permissions} navigate={navigate} />,
-    manageTasks: () => <TaskManagementScreen permissions={permissions} navigate={navigate} />,
+    manageTasks: () => <TaskManagementScreen userId={user.id} permissions={permissions} navigate={navigate} />,
     users: () => <UserManagementScreen permissions={permissions} navigate={navigate} />,
     userDetail: () => <UserDetailScreen id={route.id!} me={user} permissions={permissions} />,
     reports: () => <ReportsScreen permissions={permissions} navigate={navigate} />,
@@ -174,7 +178,9 @@ export default function MainTabs({ user: account, onLogout, onVerify }: { user: 
     campaign: () => <CampaignScreen key={route.id} id={route.id!} navigate={navigate} />,
     manageCampaigns: () => <CampaignManagementScreen navigate={navigate} />,
     rewards: () => <RewardsScreen />,
-    support: () => <ComingSoonScreen title="Yardım ve Destek 💬" />,
+    support: () => <SupportScreen key={route.id} showMessages={!!route.id} />,
+    manageSupport: () => <SupportRequestsScreen />,
+    account: () => <AccountScreen user={user} onChanged={access.reload} onDeleted={onDeleted} />,
   };
 
   return (
@@ -191,7 +197,7 @@ export default function MainTabs({ user: account, onLogout, onVerify }: { user: 
           <Text style={styles.tagline} numberOfLines={1}>{isStaff ? roleLabels[user.role] : stack.length > 1 ? "" : "Birlikte daha güçlüyüz"}</Text>
           <Pressable onPress={() => navigate("profile")} accessibilityRole="button" accessibilityLabel="Profilim"><Avatar name={user.avatar} size={36} /></Pressable>
         </View>
-        {toast ? (
+        {toast && route.name !== "notifications" ? (
           <Pressable style={styles.toast} accessibilityRole="alert" onPress={() => { setToast(null); navigate("notifications"); }}>
             <Text style={styles.toastTitle}>{toast.title}</Text>
             <Text style={styles.toastText} numberOfLines={2}>{toast.message}</Text>

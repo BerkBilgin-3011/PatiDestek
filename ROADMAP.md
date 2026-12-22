@@ -86,6 +86,7 @@ Tikli maddelerin kodu projede var, tiksizler yapılacak. Biten 2-6. gün işleri
 - [x] Her bölüme özel, birbiriyle uyumlu sakin koyu temalar
 - [x] Yeni moderatör kayıtlı kullanıcıları görebilsin, diğer izinleri süper yönetici açsın
 - [x] Üstlenilen noktadan vazgeçme
+- [x] Kendi eklenen nokta puan ve rozet kazandırmaz, kimse kendi görevini onaylayamaz
 - [x] Hayvan profil resimleri; moderatör ve yöneticilere özel baykuş, anka, ejderha gibi resimler
 - [x] Doğrulama kodu ulaşmayan hesabı yetkilinin elle onaylaması
 - [x] Acil durumda "Ben gidiyorum", canlı durum takibi ve kesin konumun gizlenmesi
@@ -114,7 +115,7 @@ Tikli maddelerin kodu projede var, tiksizler yapılacak. Biten 2-6. gün işleri
 ### 11. gün, 2 Ocak: yapay zekâ
 
 - [ ] Fotoğrafla hayvan tanıma ekranı
-- [ ] Yardım ve Destek sohbet ekranı
+- [x] Yardım ve Destek: soru sorma, ekibe yazma ve ekibin yanıtlaması
 - [ ] Yapay zekâ yanıt vermediğinde anlaşılır hata mesajı
 
 ### 12. gün, 3 Ocak: görünüm ve sağlamlık
@@ -122,9 +123,9 @@ Tikli maddelerin kodu projede var, tiksizler yapılacak. Biten 2-6. gün işleri
 - [x] Geniş ekrandaki taşan çerçeveyi düzelt
 - [x] İnternet kesilince anlaşılır mesaj göster
 - [ ] Uygulama simgesi ve açılış ekranı
-- [ ] Profilde ad ve şifre değiştirme, hesabı silme
-- [ ] Kullanıcının kendi noktasını düzenlemesi ve silmesi
-- [ ] Beslenen noktanın yeniden yardıma açılması
+- [x] Profilde ad ve şifre değiştirme, hesabı silme
+- [x] Kullanıcının kendi noktasını düzenlemesi ve kaldırması
+- [x] Beslenen noktanın 12 saat sonra yeniden yardıma açılabilmesi
 - [x] Doğrulama kodunu e-postayla gönderen kod
 - [ ] Gönderici e-posta hesabını `.env` dosyasına ekle ve gerçek bir e-posta dene
 - [x] "Şifremi unuttum" akışı

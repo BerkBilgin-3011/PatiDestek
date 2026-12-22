@@ -10,6 +10,7 @@ NEW_COLUMNS = {
     'users': {
         'avatar': 'VARCHAR(30)',
         'session_version': 'INTEGER NOT NULL DEFAULT 0',
+        'deleted_at': 'TIMESTAMP',
     },
     'assigned_tasks': {
         'task_type': "VARCHAR(30) NOT NULL DEFAULT 'other'",

@@ -108,7 +108,7 @@ export const palettes = {
 
 const routePalettes: Record<RouteName, keyof typeof palettes> = {
   home: "home", map: "map", tasks: "tasks", createPoint: "leaf", emergency: "emergency", rewards: "rewards",
-  notifications: "notifications", support: "support", profile: "profile", management: "management",
+  notifications: "notifications", support: "support", manageSupport: "support", profile: "profile", account: "profile", management: "management",
   emergencyForm: "emergency", emergencyDetail: "emergency", manageEmergencies: "emergency",
   createTask: "tasks", manageTasks: "tasks", campaign: "tasks", manageCampaigns: "tasks",
   users: "profile", userDetail: "profile", managePoints: "map", reports: "reports", stats: "management", permissions: "management",

@@ -114,7 +114,7 @@ export default function FeedingMapScreen({ selectedId, navigate, onBack }: {
       </View>
       <ScrollView contentContainerStyle={styles.panel} keyboardShouldPersistTaps="handled">
         {selectedId ? (
-          <PointDetail key={selectedId} id={selectedId} onClose={onBack} onChanged={reload} />
+          <PointDetail key={selectedId} id={selectedId} onClose={onBack} onChanged={reload} onEdit={() => navigate("createPoint", { id: selectedId })} />
         ) : (
           <>
             {openEmergencies.length ? (

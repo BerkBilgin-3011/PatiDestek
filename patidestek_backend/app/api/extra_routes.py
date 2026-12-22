@@ -365,6 +365,9 @@ def review_assigned_task(
     if not task:
         raise HTTPException(404, "Görev bulunamadı")
 
+    if task.assigned_to == user.id:
+        raise HTTPException(403, "Kendi görevini onaylayamazsın, başka bir yetkili incelemeli")
+
     if task.status != "submitted":
         raise HTTPException(400, "Görev henüz incelemeye gönderilmedi")
 

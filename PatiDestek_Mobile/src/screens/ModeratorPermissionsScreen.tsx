@@ -12,7 +12,7 @@ const permissionItems = [
   { key: "can_manage_levels", label: "Seviye yönetimi", desc: "Gönüllü seviyelerini değiştirebilir." },
   { key: "can_manage_users", label: "Kullanıcı yönetimi", desc: "Hesap onaylar, güven seviyesini değiştirir, hesabı pasif yapar." },
   { key: "can_manage_feeding_points", label: "Besleme noktalarını yönetme", desc: "Noktaları gizler, geri açar, boşa çıkarır." },
-  { key: "can_review_reports", label: "Şikâyet ve acil çağrılar", desc: "Şikâyetleri ve acil çağrıları izler, sonuçlandırır." },
+  { key: "can_review_reports", label: "Şikâyet, acil çağrı ve destek", desc: "Şikâyetleri ve acil çağrıları sonuçlandırır, destek mesajlarını yanıtlar." },
 ] as const;
 
 type PermissionKey = typeof permissionItems[number]["key"];

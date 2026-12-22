@@ -16,10 +16,13 @@ from app.core.security import create_token
 from app.main import app
 from app.models.entities import Role, User
 from app.models.extra import ModeratorPermission
+from app.services.throttle import support_questions, wrong_passwords
 
 
 @pytest.fixture
 def client():
+    wrong_passwords.clear()
+    support_questions.clear()
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     return TestClient(app)

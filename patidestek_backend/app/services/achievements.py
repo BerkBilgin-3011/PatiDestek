@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.models.entities import AnimalType, FeedingLog, FeedingPoint, NeedType
+from app.models.entities import AnimalType, FeedingLog, FeedingPoint, NeedType, PointStatus
 from app.models.extra import AssignedTask, EmergencyReport, Nest, UserBadge
 from app.services.notify import notify
 
@@ -29,7 +29,7 @@ class Achievement:
 
 
 ACHIEVEMENTS = [
-    Achievement('feedings', 'feeding', 'Besleme Ustası', '🐾', 'Üstlendiğin noktaları tamamla', (1, 5, 10, 25, 50),
+    Achievement('feedings', 'feeding', 'Besleme Ustası', '🐾', 'Başkalarının noktalarını tamamla', (1, 5, 10, 25, 50),
                 ('first_feeding', 'five_feedings', 'ten_feedings', 'twentyfive_feedings', 'fifty_feedings')),
     Achievement('food', 'feeding', 'Mama Kahramanı', '🥣', 'Mama ihtiyacı olan noktaları tamamla', (1, 5, 10, 25, 50)),
     Achievement('water', 'feeding', 'Su Elçisi', '💧', 'Su ihtiyacı olan noktaları tamamla', (1, 5, 10, 25, 50)),
@@ -37,9 +37,9 @@ ACHIEVEMENTS = [
     Achievement('points', 'explorer', 'Mahalle Kâşifi', '🧭', 'Haritaya nokta ekle', (1, 3, 10, 25, 50)),
     Achievement('cats', 'explorer', 'Kedi Dostu', '🐱', 'Kediler için noktaları tamamla', (1, 5, 10, 25, 50)),
     Achievement('dogs', 'explorer', 'Köpek Dostu', '🐶', 'Köpekler için noktaları tamamla', (1, 5, 10, 25, 50)),
-    Achievement('nests', 'builder', 'Yuva Mimarı', '🏠', 'Noktalara yuva koy', (1, 3, 5, 10, 20)),
+    Achievement('nests', 'builder', 'Yuva Mimarı', '🏠', 'Başkalarının noktalarına yuva koy', (1, 3, 5, 10, 20)),
     Achievement('winter', 'builder', 'Kış Bekçisi', '❄️', 'Kasım-mart arasında yuva koy', (1, 3, 5, 10, 20)),
-    Achievement('tasks', 'mission', 'Görev Ustası', '📋', 'Görevleri onaylat', (1, 5, 10, 25, 50)),
+    Achievement('tasks', 'mission', 'Görev Ustası', '📋', 'Ekibin verdiği görevleri onaylat', (1, 5, 10, 25, 50)),
     Achievement('campaigns', 'mission', 'Birlik Ruhu', '🤝', 'Herkese açık görevleri onaylat', (1, 3, 5, 10, 20)),
     Achievement('urgent', 'mission', 'Hızlı Pati', '⚡', 'Yüksek öncelikli veya acil görevleri onaylat', (1, 3, 5, 10, 20)),
     Achievement('rescues', 'guardian', 'Can Dostu', '🚑', 'Üstlendiğin acil çağrıları çöz', (1, 3, 5, 10, 20)),
@@ -49,9 +49,12 @@ BY_CODE = {item.code(tier): (item, tier) for item in ACHIEVEMENTS for tier in ra
 
 
 def _metrics(db: Session, user_id: int) -> dict[str, int]:
+    # Kişinin kendi eklediği noktada yaptığı işler rozet kazandırmaz.
     feedings = db.query(FeedingPoint.need_type, FeedingPoint.animal_type, FeedingLog.created_at).join(
-        FeedingLog, FeedingLog.point_id == FeedingPoint.id).filter(FeedingLog.volunteer_id == user_id).all()
-    nests = [row[0] for row in db.query(Nest.created_at).filter(Nest.user_id == user_id, Nest.is_active.is_(True))]
+        FeedingLog, FeedingLog.point_id == FeedingPoint.id).filter(
+        FeedingLog.volunteer_id == user_id, FeedingPoint.creator_id != user_id).all()
+    nests = [row[0] for row in db.query(Nest.created_at).join(FeedingPoint, FeedingPoint.id == Nest.point_id).filter(
+        Nest.user_id == user_id, Nest.is_active.is_(True), FeedingPoint.creator_id != user_id)]
     tasks = db.query(AssignedTask.priority, AssignedTask.campaign_id).filter(
         AssignedTask.assigned_to == user_id, AssignedTask.status == 'approved').all()
     emergencies = db.query(func.count(EmergencyReport.id)).filter(EmergencyReport.status == 'resolved')
@@ -62,7 +65,8 @@ def _metrics(db: Session, user_id: int) -> dict[str, int]:
         'days': len({f.created_at.date() for f in feedings}),
         'cats': sum(f.animal_type in (AnimalType.cat, AnimalType.mixed) for f in feedings),
         'dogs': sum(f.animal_type in (AnimalType.dog, AnimalType.mixed) for f in feedings),
-        'points': db.query(FeedingPoint).filter(FeedingPoint.creator_id == user_id).count(),
+        'points': db.query(FeedingPoint).filter(
+            FeedingPoint.creator_id == user_id, FeedingPoint.status != PointStatus.expired).count(),
         'nests': len(nests),
         'winter': sum(created.month in (11, 12, 1, 2, 3) for created in nests),
         'tasks': len(tasks),

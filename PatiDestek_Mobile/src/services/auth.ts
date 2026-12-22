@@ -12,5 +12,11 @@ export const authService = {
 
   getProfile: () => apiRequest("/users/me"),
 
+  /** Sunucu eski oturumları kapatır ve bu cihaz için yenisini verir. */
+  changePassword: async (current: string, next: string) => {
+    const result = await apiRequest("/users/me/password", "POST", { current_password: current, new_password: next });
+    setSession(result.access_token, result.refresh_token);
+  },
+
   logout: clearSession,
 };

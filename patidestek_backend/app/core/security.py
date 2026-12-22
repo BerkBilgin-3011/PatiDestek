@@ -22,6 +22,11 @@ def create_token(subject: str, token_type: str = 'access', expires_delta: timede
     expire = datetime.now(timezone.utc) + (expires_delta or timedelta(minutes=settings.access_token_expire_minutes))
     return jwt.encode({'sub': subject, 'type': token_type, 'exp': expire, 'v': version}, settings.secret_key, algorithm=ALGORITHM)
 
+def new_session(user) -> dict:
+    """Kullanıcı için yeni erişim ve yenileme anahtarı üretir."""
+    return {'access_token': create_token(str(user.id), version=user.session_version),
+            'refresh_token': create_token(str(user.id), 'refresh', timedelta(days=settings.refresh_token_expire_days), user.session_version)}
+
 def decode_token(token: str):
     try:
         return jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM])

@@ -8,7 +8,8 @@ from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models.entities import Role
 from app.models.extra import EmailCode
-from app.services import login_guard, mailer
+from app.services import mailer
+from app.services.throttle import wrong_passwords
 from app.services.avatars import GROUPS
 
 API = '/api/v1'
@@ -151,14 +152,14 @@ def test_special_avatar_is_lost_with_the_role(client, make_user):
 
 
 def test_login_is_slowed_after_many_wrong_passwords(client, member):
-    login_guard._failures.clear()
+    wrong_passwords.clear()
     assert [login(client, 'yanlis').status_code for _ in range(11)] == [401] * 10 + [429]
     assert login(client).status_code == 429
-    login_guard._failures.clear()
+    wrong_passwords.clear()
     for _ in range(9):
         login(client, 'yanlis')
     assert login(client).status_code == 200 and login(client, 'yanlis').status_code == 401
-    login_guard._failures.clear()
+    wrong_passwords.clear()
 
 
 def test_odd_registration_input(client):

@@ -6,55 +6,53 @@ from sqlalchemy.orm import Session
 
 from app.models.entities import SupportFAQ
 from app.core.config import settings
+from app.services.help_topics import TOPICS
 
 
 def normalize_text(value: str) -> str:
     """Türkçe metni karşılaştırma için sadeleştirir."""
-    value = value.lower().replace("İ", "i").replace("I", "ı")
-    value = unicodedata.normalize("NFKD", value)
-    value = "".join(
-        char for char in value
-        if not unicodedata.combining(char)
-    )
-    return re.sub(r"[^a-z0-9çğıöşü]+", " ", value).strip()
+    value = unicodedata.normalize("NFKD", value.replace("I", "ı").lower())
+    value = "".join(char for char in value if not unicodedata.combining(char)).replace("ı", "i")
+    return re.sub(r"[^a-z0-9]+", " ", value).strip()
+
+
+# Her soruda geçen, konuyu belirlemeyen sözcükler
+COMMON = set(normalize_text(
+    "nasıl neden niye niçin nedir hangi kim kimse nerede nereye nereden zaman kadar için bir bu şu var yok mı mi mu mü ben "
+    "sen ile ve veya ama çok daha gibi olan olur oluyor oldu yapmalıyım yaparım yapabilirim yapıyorum istiyorum lazım gerek "
+    "bana beni benim biri birini şey acaba lütfen merhaba selam gördüm").split())
+
+
+def related(term: str, word: str) -> bool:
+    """Ekleri farklı olsa da aynı kökten gelen sözcükleri eşler: rozetimi, rozet."""
+    if term == word:
+        return True
+    shortest = min(len(term), len(word))
+    if shortest < 3:
+        return False
+    if shortest < 5:
+        return term[:shortest] == word[:shortest]
+    return term[:5] == word[:5]
 
 
 class ApprovedKnowledgeAssistant:
-    """Yalnızca yayınlanmış ve onaylanmış SSS kayıtlarını kullanır."""
+    """Yalnızca uygulamanın yardım konularını ve yayınlanmış SSS kayıtlarını kullanır."""
 
     FALLBACK = (
-        "Bu konuda onaylanmış bilgi tabanımızda yeterli bilgi bulamadım. "
-        "Yanlış yönlendirmemek için moderasyon/destek ekibine "
-        "başvurmanızı öneririm."
+        "Bunu tam anlayamadım. Sorunu birkaç kelimeyle yeniden yazabilir "
+        "veya destek ekibine mesaj gönderebilirsin."
     )
 
     def answer(self, db: Session, message: str) -> dict:
-        terms = set(normalize_text(message).split())
-        terms = {term for term in terms if len(term) > 2}
-
-        faqs = (
-            db.query(SupportFAQ)
-            .filter(SupportFAQ.is_published.is_(True))
-            .all()
-        )
-
+        terms = set(normalize_text(message).split()) - COMMON
+        faqs = [*TOPICS, *db.query(SupportFAQ).filter(SupportFAQ.is_published.is_(True)).all()]
         ranked = []
-
         for faq in faqs:
-            keywords = normalize_text(faq.keywords)
-            question = normalize_text(faq.question)
-
-            searchable = set((keywords + " " + question).split())
-
-            score = sum(
-                1 for term in terms
-                if any(
-                    word.startswith(term) or term.startswith(word)
-                    for word in searchable
-                )
-            )
-
-            if score > 0:
+            title = set(normalize_text(faq.question).split()) - COMMON
+            extra = set(normalize_text(faq.keywords).split()) - COMMON
+            # Sorunun kendisinde geçen sözcük, anahtar kelimeden daha belirleyicidir.
+            score = sum(2 if any(related(t, w) for w in title) else 1 if any(related(t, w) for w in extra) else 0 for t in terms)
+            if score:
                 ranked.append((score, faq))
 
         if not ranked:

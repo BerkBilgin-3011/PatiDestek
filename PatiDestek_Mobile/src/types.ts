@@ -33,6 +33,8 @@ export type FeedingPoint = {
   description?: string | null;
   photo_url?: string | null;
   claimed_by_me?: boolean;
+  is_mine?: boolean;
+  can_reopen?: boolean;
   nest_count?: number;
   distance_km?: number | null;
   created_at?: string | null;
@@ -102,6 +104,6 @@ export type RouteName =
   | "createPoint" | "createTask" | "manageTasks" | "users" | "userDetail"
   | "reports" | "managePoints" | "stats" | "permissions"
   | "emergency" | "emergencyForm" | "emergencyDetail" | "manageEmergencies"
-  | "campaign" | "manageCampaigns" | "rewards" | "support";
+  | "campaign" | "manageCampaigns" | "rewards" | "support" | "manageSupport" | "account";
 
 export type Navigate = (name: RouteName, params?: { id?: number }, options?: { replace?: boolean }) => void;

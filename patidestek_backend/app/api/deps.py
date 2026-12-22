@@ -64,6 +64,8 @@ def get_permissions(db: Session, user: User) -> dict[str, bool]:
 
 def ensure_can_manage(actor: User, target: User):
     """Kimse kendi hesabını veya kendisiyle aynı ya da üst roldeki bir hesabı yönetemez."""
+    if target.deleted_at:
+        raise HTTPException(status_code=404, detail='Bu hesap silinmiş')
     if actor.id == target.id:
         raise HTTPException(status_code=400, detail='Kendi hesabınızda bu işlemi yapamazsınız')
     if actor.role != Role.super_admin and ROLE_RANK[target.role] >= ROLE_RANK[actor.role]:

@@ -14,7 +14,7 @@ type Item = {
 
 const routes: Record<string, RouteName> = {
   task: "tasks", review: "manageTasks", campaign: "campaign", emergency: "emergencyDetail", point: "map",
-  rewards: "rewards", profile: "profile",
+  rewards: "rewards", profile: "profile", support: "support", support_admin: "manageSupport",
   // Eski bildirimlerde bağlantı yoktur, türüne göre açılır.
   reward: "rewards", level: "profile",
 };
@@ -31,7 +31,7 @@ export default function NotificationsScreen({ navigate, onRead }: { navigate: Na
     let route = routes[item.link_type ?? item.kind];
     if (item.kind === "emergency" && !item.link_id) route = "emergency";
     if (route && (item.link_id || !needsId.includes(route))) {
-      navigate(route, needsId.includes(route) ? { id: item.link_id! } : undefined);
+      navigate(route, item.link_id && (needsId.includes(route) || route === "support") ? { id: item.link_id } : undefined);
     } else {
       reload();
     }

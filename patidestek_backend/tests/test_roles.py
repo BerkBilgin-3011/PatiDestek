@@ -23,6 +23,8 @@ STAFF = {
     ('PATCH', '/moderator/tasks/{task_id}/review'): ('can_review_tasks',),
     ('GET', '/moderation/reports'): ('can_review_reports',),
     ('PATCH', '/moderation/reports/{report_id}'): ('can_review_reports',),
+    ('GET', '/moderation/support'): ('can_review_reports',),
+    ('POST', '/moderation/support/{request_id}/reply'): ('can_review_reports',),
     ('GET', '/emergencies/management'): ('can_review_reports',),
     ('POST', '/emergencies/{emergency_id}/assign'): ('can_assign_tasks',),
     ('PATCH', '/emergencies/{emergency_id}/status'): ('can_review_reports',),
@@ -49,7 +51,6 @@ PUBLIC = {
     ('POST', '/auth/request-password-reset'), ('POST', '/auth/reset-password'),
     ('POST', '/auth/login'), ('POST', '/auth/refresh'), ('GET', '/feeding-points'), ('GET', '/feeding-points/nearby'),
     ('GET', '/feeding-points/{point_id}'), ('GET', '/feeding-points/{point_id}/nests'), ('GET', '/leaderboard'),
-    ('POST', '/support/chat'),
 }
 
 
@@ -61,7 +62,7 @@ def all_routes():
 
 def allowed(client, method, path, headers):
     """Olmayan kayıt ve boş gövde gönderilir; yetki geçilirse yanıt 401/403 dışında bir şeydir."""
-    for name in ('user_id', 'moderator_id', 'task_id', 'report_id', 'emergency_id', 'point_id', 'campaign_id', 'nest_id', 'notification_id'):
+    for name in ('user_id', 'moderator_id', 'task_id', 'report_id', 'emergency_id', 'point_id', 'campaign_id', 'nest_id', 'notification_id', 'request_id'):
         path = path.replace('{%s}' % name, '99999')
     return client.request(method, API + path, headers=headers).status_code not in (401, 403)
 

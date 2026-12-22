@@ -18,6 +18,7 @@ export default function ManagementScreen({ role, permissions, navigate }: {
       : permissions.can_manage_users || permissions.can_manage_levels ? "Kayıtlı hesapları gör ve yönet" : "Kayıtlı hesapları gör"],
     [permissions.can_manage_feeding_points, "managePoints", "Besleme Noktaları", "Noktaları gizle, geri aç veya boşa çıkar"],
     [permissions.can_review_reports, "reports", "Şikâyetler", "Kullanıcı bildirimlerini sonuçlandır"],
+    [permissions.can_review_reports, "manageSupport", "Destek Mesajları", "Kullanıcıların ekibe yazdıklarını yanıtla"],
     [isAdmin, "stats", "İstatistikler", "Uygulamanın genel durumu"],
     [role === "super_admin", "permissions", "Moderatör Yetkileri", "Moderatörlerin izinlerini belirle"],
   ] as [boolean, RouteName, string, string][]).filter(([allowed]) => allowed);
