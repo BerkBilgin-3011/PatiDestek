@@ -1,0 +1,51 @@
+# Ana klasorde yalnizca bunlar yuklenir
+/*
+!/.gitignore
+!/README.md
+!/ROADMAP.md
+!/patidestek_backend/
+!/PatiDestek_Mobile/
+
+# Gizli bilgiler
+.env
+.env.*
+!.env.example
+*firebase-adminsdk*.json
+firebase-service-account*.json
+*service-account*.json
+google-services.json
+GoogleService-Info.plist
+*.jks
+*.keystore
+*.p8
+*.p12
+*.pem
+*.key
+local.properties
+
+# Kullanici verileri
+*.db
+*.db-*
+*.sqlite*
+uploads/
+private_uploads/
+
+# Uretilen dosyalar
+node_modules/
+.expo/
+.venv*/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+/PatiDestek_Mobile/android/
+/PatiDestek_Mobile/ios/
+
+# Yedekler
+.git_yedek/
+AI_Guncelleme_Dosyalari/
+*.zip
+*.bak
+*-backup
+*-bak
+*.backup.tsx
+*.before_*

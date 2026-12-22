@@ -1,0 +1,11 @@
+.env
+.venv/
+__pycache__/
+*.py[cod]
+patidestek.db
+uploads/
+.pytest_cache/
+
+# Firebase service account credentials
+firebase-service-account.json
+*firebase-adminsdk*.json
