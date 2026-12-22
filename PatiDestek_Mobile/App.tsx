@@ -1,5 +1,5 @@
-﻿
-import React, { useState } from 'react';
+
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -8,18 +8,40 @@ import {
   StyleSheet,
   Pressable,
   TextInput,
+  TextInputProps,
   ScrollView,
   ActivityIndicator,
+  Platform,
   useWindowDimensions,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { authService } from './src/services/auth';
-import { API_URL } from './src/services/api';
+import { apiRequest, setSessionExpiredHandler } from './src/services/api';
 import MainTabs from './src/screens/MainTabs';
+import { palettes } from './src/theme';
+
+const colors = palettes.rewards;
+
+// Tarayıcının kaydırma çubukları ve form öğeleri de koyu temaya uyar.
+if (Platform.OS === 'web') {
+  document.documentElement.style.colorScheme = 'dark';
+  document.body.style.backgroundColor = colors.backdrop;
+}
 
 
+const isEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 
-type Screen = 'home' | 'login' | 'register' | 'verify' | 'dashboard';
+type Screen = 'home' | 'login' | 'register' | 'verify' | 'forgot' | 'reset' | 'dashboard';
+type FormScreen = Exclude<Screen, 'home' | 'dashboard'>;
+
+const forms: Record<FormScreen, { title: string; subtitle: string }> = {
+  login: { title: 'Hoş Geldin!', subtitle: 'Hesabına giriş yap.' },
+  register: { title: 'Aramıza Katıl', subtitle: 'Dostlarımıza destek olmak için kayıt ol.' },
+  verify: { title: 'E-posta Doğrulama', subtitle: '6 haneli kodu yazarak adresini doğrula.' },
+  forgot: { title: 'Şifremi Unuttum', subtitle: 'E-posta adresini yaz, sana 6 haneli bir kod gönderelim.' },
+  reset: { title: 'Yeni Şifre Belirle', subtitle: 'Kodu ve yeni şifreni yaz.' },
+};
 
 export default function App() {
   const { width, height } = useWindowDimensions();
@@ -28,9 +50,9 @@ export default function App() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [verificationToken, setVerificationToken] = useState('');
-  const [accessToken, setAccessToken] = useState('');
-  const [refreshToken, setRefreshToken] = useState('');
+  const [code, setCode] = useState('');
+  const [wait, setWait] = useState(0);
+  const [starting, setStarting] = useState<'loading' | 'offline' | 'done'>('loading');
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
@@ -46,39 +68,19 @@ export default function App() {
     setMessageType(type);
   }
 
-  async function apiRequest(path: string, method: string, body?: object) {
-    const response = await fetch(`${API_URL}${path}`, {
-      method,
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-    });
-
-    const data = await response.json().catch(() => ({}));
-
-    if (!response.ok) {
-      const detail = data.detail;
-      const errorText = Array.isArray(detail)
-        ? detail.map((item: any) => item.msg).join(', ')
-        : typeof detail === 'string'
-          ? detail
-          : 'İşlem gerçekleştirilemedi.';
-
-      throw new Error(errorText);
-    }
-
-    return data;
-  }
-
   async function handleRegister() {
     if (!fullName.trim() || !email.trim() || !password) {
       showMessage('Lütfen tüm alanları doldur.');
       return;
     }
 
+    if (!isEmail(email)) {
+      showMessage('Geçerli bir e-posta adresi yaz.');
+      return;
+    }
+
     if (password.length < 10) {
-      showMessage(' ?ifren en az 10 karakter olmalı.');
+      showMessage('Şifren en az 10 karakter olmalı.');
       return;
     }
 
@@ -92,11 +94,8 @@ export default function App() {
         password,
       });
 
-      showMessage(
-        'Kaydın oluşturuldu.  ?imdi e-posta doğrulama isteği gönderebilirsin.',
-        'success',
-      );
       setScreen('verify');
+      await requestCode('verify', 'Kaydın oluşturuldu. ');
     } catch (error: any) {
       showMessage(error.message || 'Kayıt sırasında hata oluştu.');
     } finally {
@@ -104,53 +103,128 @@ export default function App() {
     }
   }
 
-  async function handleRequestVerification() {
-    if (!email.trim()) {
-      showMessage('Önce e-posta adresini gir.');
+  /** Kod ister ve nasıl ulaşacağını anlatır. E-posta kurulmamış geliştirme ortamında doğrulama kodu alana kendiliğinden yazılır. */
+  async function requestCode(purpose: 'verify' | 'reset', prefix = '') {
+    setCode('');
+    const result = await apiRequest<{ delivery: string; development_code?: string }>(
+      purpose === 'verify' ? '/auth/request-verification' : '/auth/request-password-reset',
+      'POST',
+      { email: email.trim() },
+    );
+    if (result.development_code) {
+      setCode(result.development_code);
+      showMessage(`${prefix}Doğrulama kodun yukarıdaki alana yazıldı. "E-postamı Doğrula" düğmesine dokun.`, 'success');
       return;
     }
+    if (result.delivery !== 'unavailable') setWait(60);
+    showMessage(prefix + (
+      result.delivery === 'email'
+        ? 'Adresin kayıtlıysa 6 haneli kod gönderildi. Gelen kutunu ve spam klasörünü kontrol et.'
+        : result.delivery === 'unavailable'
+          ? 'E-posta gönderimi şu anda kapalı. Bir yetkiliyle iletişime geç.'
+          : purpose === 'reset'
+            ? 'E-posta gönderimi henüz kurulmadı. Kod, sunucunun çalıştığı pencerede yazıyor.'
+            : 'Bu adres kayıtlı değil veya zaten doğrulanmış.'
+    ), 'success');
+  }
 
+  async function run(action: () => Promise<void>, fallback: string) {
     setLoading(true);
     setMessage('');
-
     try {
-      await apiRequest(
-        `/auth/request-verification?email=${encodeURIComponent(email.trim())}`,
-        'POST',
-      );
-
-      showMessage('Doğrulama isteği gönderildi.', 'success');
+      await action();
     } catch (error: any) {
-      showMessage(error.message || 'Doğrulama isteği gönderilemedi.');
+      showMessage(error.message || fallback);
     } finally {
       setLoading(false);
     }
   }
 
-  async function handleVerifyEmail() {
-    if (!verificationToken.trim()) {
-      showMessage('Lütfen doğrulama tokenını gir.');
+  function handleRequestCode(purpose: 'verify' | 'reset') {
+    if (!isEmail(email)) {
+      showMessage('Önce e-posta adresini yaz.');
       return;
     }
+    run(async () => {
+      if (purpose === 'reset') setScreen('reset');
+      await requestCode(purpose);
+    }, 'Kod istenemedi.');
+  }
 
-    setLoading(true);
-    setMessage('');
+  function handleVerifyEmail() {
+    if (!isEmail(email) || !/^\d{6}$/.test(code)) {
+      showMessage('E-posta adresini ve 6 haneli kodu yaz.');
+      return;
+    }
+    run(async () => {
+      await apiRequest('/auth/verify-email', 'POST', { email: email.trim(), code });
+      setCode('');
+      if (user) {
+        setScreen('dashboard');
+      } else if (password) {
+        // Yeni kayıt olan kişi şifresini ikinci kez yazmaz.
+        await openAccount(password);
+      } else {
+        setScreen('login');
+        showMessage('E-posta adresin doğrulandı. Şifreni yazıp giriş yapabilirsin.', 'success');
+      }
+    }, 'Doğrulama başarısız.');
+  }
 
-    try {
-      await apiRequest('/auth/verify-email', 'POST', {
-        token: verificationToken.trim(),
-      });
-
-      showMessage('E-posta adresin doğrulandı.  ?imdi giriş yapabilirsin.', 'success');
+  function handleResetPassword() {
+    if (!isEmail(email) || !/^\d{6}$/.test(code)) {
+      showMessage('E-posta adresini ve 6 haneli kodu yaz.');
+      return;
+    }
+    if (password.length < 10) {
+      showMessage('Yeni şifren en az 10 karakter olmalı.');
+      return;
+    }
+    run(async () => {
+      await apiRequest('/auth/reset-password', 'POST', { email: email.trim(), code, new_password: password });
+      setCode('');
       setPassword('');
-      setVerificationToken('');
       setScreen('login');
-    } catch (error: any) {
-      showMessage(error.message || 'Doğrulama başarısız.');
-    } finally {
-      setLoading(false);
+      showMessage('Şifren değiştirildi. Yeni şifrenle giriş yap.', 'success');
+    }, 'Şifre değiştirilemedi.');
+  }
+
+  async function openAccount(secret: string) {
+    await authService.login(email.trim(), secret);
+    setUser(await authService.getProfile());
+    setScreen('dashboard');
+    setPassword('');
+    setMessage('');
+  }
+
+  /** Saklanan oturum varsa giriş ekranı gösterilmeden devam edilir. */
+  async function restore() {
+    setStarting('loading');
+    try {
+      const result = await authService.restore();
+      if (result === 'offline') {
+        setStarting('offline');
+        return;
+      }
+      if (result === 'ok') {
+        setUser(await authService.getProfile());
+        setScreen('dashboard');
+      }
+      setStarting('done');
+    } catch {
+      setStarting('offline');
     }
   }
+
+  useEffect(() => {
+    restore();
+  }, []);
+
+  useEffect(() => {
+    if (wait <= 0) return;
+    const timer = setTimeout(() => setWait(wait - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [wait]);
 
   async function handleLogin() {
     if (!email.trim() || !password) {
@@ -162,16 +236,7 @@ export default function App() {
     setMessage('');
 
     try {
-      const data = await authService.login(email.trim(), password);
-
-      setAccessToken(data.access_token);
-      setRefreshToken(data.refresh_token);
-
-      const profile = await authService.getProfile();
-      setUser(profile);
-      setScreen('dashboard');
-      setPassword('');
-      setMessage('');
+      await openAccount(password);
     } catch (error: any) {
       showMessage(error.message || 'Giriş yapılamadı.');
     } finally {
@@ -179,14 +244,20 @@ export default function App() {
     }
   }
 
-  function logout() {
-    setAccessToken('');
-    setRefreshToken('');
+  function logout(nextScreen: Screen = 'home', text = '') {
+    authService.logout();
+    // Sonraki kişi, öncekinin kaldığı ekranda açılmasın.
+    if (Platform.OS === 'web') window.history.replaceState(null, '');
     setUser(null);
     setPassword('');
-    setScreen('home');
-    showMessage('');
+    setScreen(nextScreen);
+    showMessage(text);
   }
+
+  useEffect(() => {
+    setSessionExpiredHandler(() => logout('login', 'Oturumun sona erdi. Tekrar giriş yap.'));
+    return () => setSessionExpiredHandler(null);
+  }, []);
 
   function goTo(nextScreen: Screen) {
     setMessage('');
@@ -212,18 +283,20 @@ export default function App() {
     label: string,
     action: () => void,
     secondary = false,
+    disabled = false,
   ) => (
     <Pressable
       style={({ pressed }) => [
         secondary ? styles.secondaryButton : styles.primaryButton,
         pressed && styles.pressed,
-        loading && styles.disabledButton,
+        (loading || disabled) && styles.disabledButton,
       ]}
       onPress={action}
-      disabled={loading}
+      disabled={loading || disabled}
+      accessibilityRole="button"
     >
       {loading ? (
-        <ActivityIndicator color={secondary ? '#315E39' : '#FFFFFF'} />
+        <ActivityIndicator color={secondary ? colors.accentText : colors.onAccent} />
       ) : (
         <Text style={secondary ? styles.secondaryButtonText : styles.primaryButtonText}>
           {label}
@@ -240,24 +313,60 @@ export default function App() {
       secureTextEntry?: boolean;
       keyboardType?: 'default' | 'email-address';
       autoCapitalize?: 'none' | 'words' | 'sentences';
+      autoComplete?: TextInputProps['autoComplete'];
+      onSubmit?: () => void;
     } = {},
   ) => (
     <TextInput
       style={styles.input}
       placeholder={placeholder}
-      placeholderTextColor="#78917D"
+      placeholderTextColor={colors.placeholder}
       value={value}
       onChangeText={onChangeText}
       secureTextEntry={options.secureTextEntry}
       keyboardType={options.keyboardType || 'default'}
       autoCapitalize={options.autoCapitalize || 'sentences'}
       autoCorrect={false}
+      autoComplete={options.autoComplete}
+      onSubmitEditing={options.onSubmit}
+      accessibilityLabel={placeholder}
     />
   );
 
+  const renderCodeInput = (onSubmit?: () => void) => (
+    <TextInput
+      style={[styles.input, styles.codeInput]}
+      placeholder="6 haneli kod"
+      placeholderTextColor={colors.placeholder}
+      value={code}
+      onChangeText={(text) => setCode(text.replace(/\D/g, '').slice(0, 6))}
+      keyboardType="number-pad"
+      autoComplete="one-time-code"
+      textContentType="oneTimeCode"
+      maxLength={6}
+      onSubmitEditing={onSubmit}
+      accessibilityLabel="6 haneli kod"
+    />
+  );
+
+  const renderLink = (label: string, action: () => void) => (
+    <Pressable onPress={action} accessibilityRole="button">
+      <Text style={styles.linkText}>{label}</Text>
+    </Pressable>
+  );
+
+  if (screen === 'dashboard' && user) {
+    return (
+      <SafeAreaProvider>
+        <StatusBar style="light" />
+        <MainTabs user={user} onLogout={() => logout()} onVerify={() => { setEmail(user.email); setPassword(''); goTo('verify'); }} />
+      </SafeAreaProvider>
+    );
+  }
+
   return (
     <View style={styles.screen}>
-      <StatusBar style="dark" />
+      <StatusBar style="light" />
 
       <Image
         source={require('./assets/patidestek-park-scene.jpg')}
@@ -266,18 +375,28 @@ export default function App() {
         blurRadius={18}
       />
 
-      <View style={styles.tint} />
-
       <ImageBackground
         source={require('./assets/patidestek-park-scene.jpg')}
         style={styles.mainImage}
         resizeMode="contain"
       >
+        <View style={styles.tint} pointerEvents="none" />
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
-          {screen === 'home' && (
+          {starting === 'offline' && screen === 'home' && (
+            <View style={styles.formCard}>
+              <Text style={styles.formTitle}>Bağlantı Kurulamadı</Text>
+              <Text style={styles.formSubtitle}>Oturumun duruyor. Bağlantını kontrol edip tekrar dene.</Text>
+              {renderButton('Tekrar Dene', restore)}
+              {renderLink('Başka hesapla giriş yap', () => { setStarting('done'); goTo('login'); })}
+            </View>
+          )}
+
+          {starting === 'loading' && <ActivityIndicator size="large" color={colors.accentText} accessibilityLabel="Açılıyor" />}
+
+          {starting === 'done' && screen === 'home' && (
             <View style={styles.centerContent}>
               <Image
                 source={require('./assets/patidestek-logo-transparent.png')}
@@ -301,7 +420,7 @@ export default function App() {
             </View>
           )}
 
-          {(screen === 'login' || screen === 'register' || screen === 'verify') && (
+          {starting === 'done' && screen !== 'home' && screen !== 'dashboard' && (
             <View style={styles.formCard}>
               <Image
                 source={require('./assets/patidestek-logo-transparent.png')}
@@ -309,110 +428,88 @@ export default function App() {
                 resizeMode="contain"
               />
 
-              <Text style={styles.formTitle}>
-                {screen === 'login'
-                  ? 'Hoş Geldin!'
-                  : screen === 'register'
-                    ? 'Aramıza Katıl'
-                    : 'E-posta Doğrulama'}
-              </Text>
+              <Text style={styles.formTitle}>{forms[screen].title}</Text>
+              <Text style={styles.formSubtitle}>{forms[screen].subtitle}</Text>
 
-              <Text style={styles.formSubtitle}>
-                {screen === 'login'
-                  ? 'Hesabına giriş yap.'
-                  : screen === 'register'
-                    ? 'Dostlarımıza destek olmak için kayıt ol.'
-                    : 'E-posta adresini doğrulamak için devam et.'}
-              </Text>
+              {screen === 'register' && renderInput('Ad Soyad', fullName, setFullName, {
+                autoCapitalize: 'words',
+                autoComplete: 'name',
+              })}
 
-              {screen === 'register' && (
-                renderInput('Ad Soyad', fullName, setFullName, {
-                  autoCapitalize: 'words',
-                })
-              )}
+              {renderInput('E-posta adresi', email, setEmail, {
+                keyboardType: 'email-address',
+                autoCapitalize: 'none',
+                autoComplete: 'email',
+                onSubmit: screen === 'forgot' ? () => handleRequestCode('reset') : undefined,
+              })}
 
-              {screen !== 'verify' && (
-                renderInput('E-posta adresi', email, setEmail, {
-                  keyboardType: 'email-address',
-                  autoCapitalize: 'none',
-                })
-              )}
-
-              {screen === 'login' || screen === 'register' ? (
-                renderInput(' ?ifre', password, setPassword, {
-                  secureTextEntry: true,
-                  autoCapitalize: 'none',
-                })
-              ) : null}
-
-              {screen === 'verify' && (
+              {screen === 'login' && (
                 <>
-                  {renderInput('Doğrulama tokenı', verificationToken, setVerificationToken, {
+                  {renderInput('Şifre', password, setPassword, {
+                    secureTextEntry: true,
                     autoCapitalize: 'none',
+                    autoComplete: 'current-password',
+                    onSubmit: handleLogin,
                   })}
-                  {renderButton('Doğrulama İsteği Gönder', handleRequestVerification, true)}
-                  {renderButton('E-postamı Doğrula', handleVerifyEmail)}
+                  {renderButton('Giriş Yap', handleLogin)}
                 </>
               )}
 
-              {screen === 'login' && renderButton('Giriş Yap', handleLogin)}
-              {screen === 'register' && renderButton('Kayıt Ol', handleRegister)}
+              {screen === 'register' && (
+                <>
+                  {renderInput('Şifre (en az 10 karakter)', password, setPassword, {
+                    secureTextEntry: true,
+                    autoCapitalize: 'none',
+                    autoComplete: 'new-password',
+                    onSubmit: handleRegister,
+                  })}
+                  {renderButton('Kayıt Ol', handleRegister)}
+                </>
+              )}
+
+              {screen === 'verify' && (
+                <>
+                  {renderCodeInput(handleVerifyEmail)}
+                  {renderButton('E-postamı Doğrula', handleVerifyEmail)}
+                  {renderButton(wait ? `Yeni kod iste (${wait} sn)` : 'Yeni Kod İste', () => handleRequestCode('verify'), true, wait > 0)}
+                </>
+              )}
+
+              {screen === 'forgot' && renderButton('Kod Gönder', () => handleRequestCode('reset'))}
+
+              {screen === 'reset' && (
+                <>
+                  {renderCodeInput()}
+                  {renderInput('Yeni şifre (en az 10 karakter)', password, setPassword, {
+                    secureTextEntry: true,
+                    autoCapitalize: 'none',
+                    autoComplete: 'new-password',
+                    onSubmit: handleResetPassword,
+                  })}
+                  {renderButton('Şifremi Değiştir', handleResetPassword)}
+                  {renderButton(wait ? `Yeni kod iste (${wait} sn)` : 'Yeni Kod İste', () => handleRequestCode('reset'), true, wait > 0)}
+                </>
+              )}
 
               {renderMessage()}
 
               {screen === 'login' && (
-                <Pressable onPress={() => goTo('verify')}>
-                  <Text style={styles.linkText}>E-posta doğrulama</Text>
+                <>
+                  {renderLink('Şifremi unuttum', () => { setPassword(''); goTo('forgot'); })}
+                  {renderLink('E-posta doğrulama', () => { setPassword(''); goTo('verify'); })}
+                </>
+              )}
+              {screen === 'register' && renderLink('Zaten hesabın var mı? Giriş yap', () => goTo('login'))}
+              {(screen === 'forgot' || screen === 'reset') && renderLink('Giriş ekranına dön', () => { setPassword(''); goTo('login'); })}
+              {screen === 'verify' && (user
+                ? renderLink('Uygulamaya dön', () => goTo('dashboard'))
+                : renderLink('Giriş ekranına dön', () => goTo('login')))}
+
+              {screen === 'verify' && user ? null : (
+                <Pressable onPress={() => goTo('home')} accessibilityRole="button">
+                  <Text style={styles.backText}>← Ana sayfaya dön</Text>
                 </Pressable>
               )}
-
-              {screen === 'register' && (
-                <Pressable onPress={() => goTo('login')}>
-                  <Text style={styles.linkText}>Zaten hesabın var mı? Giriş yap</Text>
-                </Pressable>
-              )}
-
-              {screen === 'verify' && (
-                <Pressable onPress={() => goTo('login')}>
-                  <Text style={styles.linkText}>Giriş ekranına dön</Text>
-                </Pressable>
-              )}
-
-              <Pressable onPress={() => goTo('home')}>
-                <Text style={styles.backText}>← Ana sayfaya dön</Text>
-              </Pressable>
-            </View>
-          )}
-
-          {screen === 'dashboard' && (
-            <MainTabs user={user} onLogout={logout} />
-          )}
-
-          {false && (
-            <View style={styles.formCard}>
-              <Image
-                source={require('./assets/patidestek-logo-transparent.png')}
-                style={styles.smallLogo}
-                resizeMode="contain"
-              />
-
-              <Text style={styles.formTitle}>Hoş geldin, {user?.full_name || 'Dostumuz'}!</Text>
-              <Text style={styles.formSubtitle}>
-                PatiDestek hesabına başarıyla giriş yaptın.
-              </Text>
-
-              <View style={styles.profileInfo}>
-                <Text style={styles.profileText}>E-posta: {user?.email}</Text>
-                <Text style={styles.profileText}>Rol: {user?.role}</Text>
-                <Text style={styles.profileText}>
-                  Güven seviyesi: {user?.trust_level}
-                </Text>
-                <Text style={styles.profileText}>
-                  E-posta doğrulandı: {user?.is_verified ? 'Evet' : 'Hayır'}
-                </Text>
-              </View>
-
-              {renderButton('Çıkış Yap', logout)}
             </View>
           )}
         </ScrollView>
@@ -424,7 +521,7 @@ export default function App() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#EAF3E7',
+    backgroundColor: colors.backdrop,
     overflow: 'hidden',
   },
   blurBackground: {
@@ -434,7 +531,7 @@ const styles = StyleSheet.create({
   },
   tint: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(235,245,230,0.12)',
+    backgroundColor: 'rgba(8,14,11,0.58)',
   },
   mainImage: {
     flex: 1,
@@ -453,26 +550,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   brand: {
-    color: '#285632',
+    color: colors.accentText,
     fontWeight: '900',
     textAlign: 'center',
-    textShadowColor: '#FFFFFF',
+    textShadowColor: '#04120C',
     textShadowRadius: 9,
   },
   slogan: {
-    color: '#24482C',
+    color: colors.text,
     fontSize: 14,
     fontWeight: '800',
     textAlign: 'center',
-    textShadowColor: '#FFFFFF',
+    textShadowColor: '#04120C',
     textShadowRadius: 9,
   },
   heart: {
-    color: '#398A42',
+    color: colors.accent,
     fontSize: 17,
     marginTop: 7,
     marginBottom: 10,
-    textShadowColor: '#FFFFFF',
+    textShadowColor: '#04120C',
     textShadowRadius: 6,
   },
   buttons: {
@@ -482,32 +579,32 @@ const styles = StyleSheet.create({
   primaryButton: {
     minHeight: 48,
     borderRadius: 28,
-    backgroundColor: '#347642',
+    backgroundColor: colors.accent,
     borderWidth: 2,
-    borderColor: '#FFFFFF',
+    borderColor: colors.accentText,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 16,
     marginTop: 9,
   },
   primaryButtonText: {
-    color: '#FFFFFF',
+    color: colors.onAccent,
     fontSize: 16,
     fontWeight: '800',
   },
   secondaryButton: {
     minHeight: 48,
     borderRadius: 28,
-    backgroundColor: 'rgba(255,255,255,0.94)',
+    backgroundColor: 'rgba(19,34,26,0.92)',
     borderWidth: 2,
-    borderColor: '#315E39',
+    borderColor: colors.accent,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 16,
     marginTop: 9,
   },
   secondaryButtonText: {
-    color: '#315E39',
+    color: colors.accentText,
     fontSize: 16,
     fontWeight: '800',
   },
@@ -521,12 +618,12 @@ const styles = StyleSheet.create({
   formCard: {
     width: '100%',
     maxWidth: 430,
-    backgroundColor: 'rgba(255,255,255,0.94)',
+    backgroundColor: 'rgba(19,34,26,0.95)',
     borderRadius: 25,
     padding: 24,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(49,94,57,0.25)',
+    borderColor: colors.border,
   },
   smallLogo: {
     width: 76,
@@ -534,14 +631,14 @@ const styles = StyleSheet.create({
     marginBottom: 5,
   },
   formTitle: {
-    color: '#285632',
+    color: colors.text,
     fontSize: 26,
     fontWeight: '900',
     textAlign: 'center',
     marginBottom: 6,
   },
   formSubtitle: {
-    color: '#526B57',
+    color: colors.muted,
     fontSize: 14,
     textAlign: 'center',
     marginBottom: 17,
@@ -550,13 +647,20 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 49,
     borderWidth: 1,
-    borderColor: '#B9CEBA',
+    borderColor: colors.border,
     borderRadius: 13,
     paddingHorizontal: 15,
     marginBottom: 11,
-    backgroundColor: '#FFFFFF',
-    color: '#24482C',
+    backgroundColor: colors.bar,
+    outlineColor: colors.accent,
+    color: colors.text,
     fontSize: 15,
+  },
+  codeInput: {
+    textAlign: 'center',
+    fontSize: 20,
+    fontWeight: '800',
+    letterSpacing: 6,
   },
   messageBox: {
     width: '100%',
@@ -565,42 +669,26 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   successBox: {
-    backgroundColor: '#E3F4E5',
+    backgroundColor: colors.raised,
   },
   errorBox: {
-    backgroundColor: '#FCE8E6',
+    backgroundColor: colors.redSoft,
   },
   messageText: {
-    color: '#315E39',
+    color: colors.text,
     textAlign: 'center',
     fontSize: 13,
     fontWeight: '600',
   },
   linkText: {
-    color: '#347642',
+    color: colors.accentText,
     fontWeight: '700',
     marginTop: 17,
     textAlign: 'center',
   },
   backText: {
-    color: '#718477',
+    color: colors.muted,
     marginTop: 17,
     textAlign: 'center',
   },
-  profileInfo: {
-    width: '100%',
-    backgroundColor: '#EDF5ED',
-    borderRadius: 13,
-    padding: 15,
-    marginVertical: 15,
-    gap: 9,
-  },
-  profileText: {
-    color: '#315E39',
-    fontSize: 14,
-  },
 });
-
-
-
-

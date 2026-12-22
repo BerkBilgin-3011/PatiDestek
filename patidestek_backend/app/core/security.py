@@ -6,15 +6,21 @@ from app.core.config import settings
 pwd_context = CryptContext(schemes=['bcrypt'], deprecated='auto')
 ALGORITHM = 'HS256'
 
+# bcrypt daha uzun şifreleri işleyemez.
+MAX_PASSWORD_BYTES = 72
+
+def is_too_long(password: str) -> bool:
+    return len(password.encode()) > MAX_PASSWORD_BYTES
+
 def hash_password(password: str) -> str:
     return pwd_context.hash(password)
 
 def verify_password(password: str, hashed: str) -> bool:
-    return pwd_context.verify(password, hashed)
+    return not is_too_long(password) and pwd_context.verify(password, hashed)
 
-def create_token(subject: str, token_type: str = 'access', expires_delta: timedelta | None = None) -> str:
+def create_token(subject: str, token_type: str = 'access', expires_delta: timedelta | None = None, version: int = 0) -> str:
     expire = datetime.now(timezone.utc) + (expires_delta or timedelta(minutes=settings.access_token_expire_minutes))
-    return jwt.encode({'sub': subject, 'type': token_type, 'exp': expire}, settings.secret_key, algorithm=ALGORITHM)
+    return jwt.encode({'sub': subject, 'type': token_type, 'exp': expire, 'v': version}, settings.secret_key, algorithm=ALGORITHM)
 
 def decode_token(token: str):
     try:

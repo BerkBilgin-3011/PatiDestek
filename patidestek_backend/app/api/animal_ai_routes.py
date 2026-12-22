@@ -32,6 +32,6 @@ async def recognize_animal_from_photo(
             f"code={getattr(exc, 'code', None)}, "
             f"message={str(exc)[:1000]}"
         )
-        raise HTTPException(status_code=502, detail="Yapay zek? servisine ?u anda ula??lam?yor.") from exc
+        raise HTTPException(status_code=502, detail="Yapay zekâ servisine şu anda ulaşılamıyor.") from exc
     finally:
         await photo.close()

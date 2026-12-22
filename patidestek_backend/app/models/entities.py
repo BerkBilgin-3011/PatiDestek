@@ -15,7 +15,7 @@ class PointStatus(str, enum.Enum):
 class AnimalType(str, enum.Enum):
     cat='cat'; dog='dog'; mixed='mixed'
 class NeedType(str, enum.Enum):
-    food='food'; water='water'; both='both'
+    food='food'; water='water'; both='both'; nest='nest'
 
 class User(Base):
     __tablename__='users'
@@ -27,6 +27,9 @@ class User(Base):
     role: Mapped[Role]=mapped_column(SAEnum(Role), default=Role.volunteer)
     trust_level: Mapped[int]=mapped_column(Integer, default=1)
     is_active: Mapped[bool]=mapped_column(Boolean, default=True)
+    avatar: Mapped[str|None]=mapped_column(String(30), nullable=True)
+    # Artırıldığında kişinin eski oturumlarının tümü geçersiz olur.
+    session_version: Mapped[int]=mapped_column(Integer, default=0, server_default='0')
     violation_count: Mapped[int]=mapped_column(Integer, default=0)
     created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True), default=utcnow)
     points: Mapped[list['FeedingPoint']] = relationship(

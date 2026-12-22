@@ -2,14 +2,14 @@
 
 Son güncelleme: 22 Aralık 2026. Plan: 23 Aralık 2026 - 5 Ocak 2027.
 
-Tikli maddelerin kodu projede var, tiksizler yapılacak. Uçtan uca test 13. günde.
+Tikli maddelerin kodu projede var, tiksizler yapılacak. Biten 2-6. gün işleri web'de dört rolle test edildi, telefon testi 7. günde.
 
 ## Bitenler
 
 ### Backend
 
 - [x] FastAPI sunucusu ve SQLite veritabanı
-- [x] Kayıt, giriş ve e-posta doğrulama
+- [x] Kayıt, giriş ve 6 haneli doğrulama kodu
 - [x] Dört rol ve yedi moderatör izni
 - [x] Besleme noktası oluşturma, listeleme, üstlenme ve fotoğrafla tamamlama
 - [x] Görev atama, teslim etme ve inceleme API'leri
@@ -34,62 +34,75 @@ Tikli maddelerin kodu projede var, tiksizler yapılacak. Uçtan uca test 13. gü
 
 ### 1. gün, 23 Aralık: onarım ve Android
 
-- [ ] Projenin ve veritabanının yedeğini al
-- [ ] "?ifre" gibi bozuk Türkçe yazıları düzelt (uygulama ve backend)
+- [x] Projenin ve veritabanının yedeğini al
+- [x] "?ifre" gibi bozuk Türkçe yazıları düzelt (uygulama ve backend)
 - [ ] Android Studio'da Gradle senkronizasyonunu doğrula
 - [ ] Uygulamayı gerçek telefonda aç ve backend'e bağla
 
 ### 2. gün, 24 Aralık: görev oluşturma
 
-- [ ] Görev tablosuna tür ve konum alanlarını ekle
-- [ ] Başlık, açıklama, tür, konum ve gönüllü seçimi olan görev formunu yap
-- [ ] "Görev Oluştur" ile "Besleme Noktası Ekle"yi ayır
-- [ ] Yetkisi olmayana formu gizle, uyarı mesajını göster
+- [x] Görev tablosuna tür ve konum alanlarını ekle
+- [x] Başlık, açıklama, tür, konum ve gönüllü seçimi olan görev formunu yap
+- [x] "Görev Oluştur" ile "Besleme Noktası Ekle"yi ayır
+- [x] Yetkisi olmayana formu gizle, uyarı mesajını göster
 
 ### 3. gün, 25 Aralık: görev takibi
 
-- [ ] Atanan görevleri gönüllünün Görevler ekranında göster
-- [ ] Gönüllünün notla görev teslim etmesini sağla
-- [ ] Moderatöre görev listesi ve onay/ret ekranı yap
+- [x] Atanan görevleri gönüllünün Görevler ekranında göster
+- [x] Gönüllünün notla görev teslim etmesini sağla
+- [x] Moderatöre görev listesi ve onay/ret ekranı yap
 
 ### 4. gün, 26 Aralık: kullanıcı yönetimi
 
-- [ ] Kullanıcı detay ekranı
-- [ ] Rol değiştirme
-- [ ] Hesabı aktif/pasif yapma
-- [ ] Gönüllü seviyesi değiştirme
-- [ ] İzni olan moderatör ve adminlere yönetim ekranlarını aç
+- [x] Kullanıcı detay ekranı
+- [x] Rol değiştirme
+- [x] Hesabı aktif/pasif yapma
+- [x] Gönüllü seviyesi değiştirme
+- [x] İzni olan moderatör ve adminlere yönetim ekranlarını aç
 
 ### 5. gün, 27 Aralık: yönetim paneli
 
-- [ ] Şikâyet inceleme ekranı
-- [ ] Besleme noktası yönetimi
-- [ ] Yönetim istatistikleri
+- [x] Şikâyet inceleme ekranı
+- [x] Besleme noktası yönetimi
+- [x] Yönetim istatistikleri
 
 ### 6. gün, 28 Aralık: harita ve besleme
 
-- [ ] Telefon haritasına üstlenme ve fotoğrafla tamamlama ekle
-- [ ] Besleme noktası detay ekranını tamamla
-- [ ] Yakındaki noktalar ve harita filtreleri
+- [x] Telefon haritasına üstlenme ve fotoğrafla tamamlama ekle
+- [x] Besleme noktası detay ekranını tamamla
+- [x] Yakındaki noktalar ve harita filtreleri
 
 ### 7. gün, 29 Aralık: ara kontrol
 
 - [ ] Görev, kullanıcı ve harita akışlarını telefonda dene
 - [ ] Çıkan hataları düzelt
 
+### Ek istekler
+
+- [x] Her ekranda geri tuşu (tarayıcı ve telefon geri tuşuyla uyumlu)
+- [x] Beş kademeli başarımlar, yıldızlar, rütbeler ve profilde rozet vitrini
+- [x] Yuva ihtiyacı bildirme ve noktalara yuva koyma
+- [x] Herkese görev yayınlama: taslak, yayın, tüm kullanıcılara bildirim, katılma
+- [x] Her bölüme özel, birbiriyle uyumlu sakin koyu temalar
+- [x] Yeni moderatör kayıtlı kullanıcıları görebilsin, diğer izinleri süper yönetici açsın
+- [x] Üstlenilen noktadan vazgeçme
+- [x] Hayvan profil resimleri; moderatör ve yöneticilere özel baykuş, anka, ejderha gibi resimler
+- [x] Doğrulama kodu ulaşmayan hesabı yetkilinin elle onaylaması
+- [x] Acil durumda "Ben gidiyorum", canlı durum takibi ve kesin konumun gizlenmesi
+
 ## 2. hafta: bildirim, acil durum, yapay zekâ ve yayın
 
 ### 8. gün, 30 Aralık: acil durum
 
-- [ ] Acil durum bildirme ekranı (konum ve fotoğrafla)
-- [ ] Moderatör için acil durum listesi ve durum güncelleme
-- [ ] Acil durumları haritada göster
+- [x] Acil durum bildirme ekranı (konum ve fotoğrafla)
+- [x] Moderatör için acil durum listesi ve durum güncelleme
+- [x] Acil durumları haritada göster
 
 ### 9. gün, 31 Aralık: bildirimler
 
-- [ ] Bildirim geçmişi ekranı ve okundu işareti
-- [ ] Görev atanınca bildirim oluştur
-- [ ] Puanlar ve Rozetler ekranı, liderlik tablosu
+- [x] Bildirim geçmişi ekranı ve okundu işareti
+- [x] Görev atanınca bildirim oluştur
+- [x] Puanlar ve Rozetler ekranı, liderlik tablosu
 
 ### 10. gün, 1 Ocak: telefona anlık bildirim
 
@@ -106,9 +119,16 @@ Tikli maddelerin kodu projede var, tiksizler yapılacak. Uçtan uca test 13. gü
 
 ### 12. gün, 3 Ocak: görünüm ve sağlamlık
 
-- [ ] Geniş ekrandaki taşan çerçeveyi düzelt
-- [ ] İnternet kesilince anlaşılır mesaj göster
+- [x] Geniş ekrandaki taşan çerçeveyi düzelt
+- [x] İnternet kesilince anlaşılır mesaj göster
 - [ ] Uygulama simgesi ve açılış ekranı
+- [ ] Profilde ad ve şifre değiştirme, hesabı silme
+- [ ] Kullanıcının kendi noktasını düzenlemesi ve silmesi
+- [ ] Beslenen noktanın yeniden yardıma açılması
+- [x] Doğrulama kodunu e-postayla gönderen kod
+- [ ] Gönderici e-posta hesabını `.env` dosyasına ekle ve gerçek bir e-posta dene
+- [x] "Şifremi unuttum" akışı
+- [x] Sayfa yenilenince oturumun ve ekranın aynı kalması
 
 ### 13. gün, 4 Ocak: test
 

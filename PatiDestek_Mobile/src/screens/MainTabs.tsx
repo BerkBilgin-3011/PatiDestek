@@ -1,695 +1,256 @@
-﻿import React, { useEffect, useState } from "react";
-import { View, Text, ScrollView, Pressable, StyleSheet, Image, Modal } from "react-native";
-import MapScreen from "./MapScreen";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Avatar from "../components/Avatar";
+import { sectionIcon } from "../components/SectionIcon";
+import { LoadState } from "../components/ui";
+import { apiRequest } from "../services/api";
+import { createStyles, paletteFor, ThemeProvider } from "../theme";
+import type { CurrentUser, Navigate, Permissions, RouteName } from "../types";
+import { roleLabels } from "../utils/labels";
+import { useLoad } from "../utils/useLoad";
+import CampaignManagementScreen from "./admin/CampaignManagementScreen";
+import EmergencyManagementScreen from "./admin/EmergencyManagementScreen";
+import ManagementScreen from "./admin/ManagementScreen";
+import PointManagementScreen from "./admin/PointManagementScreen";
+import ReportsScreen from "./admin/ReportsScreen";
+import StatsScreen from "./admin/StatsScreen";
+import UserDetailScreen from "./admin/UserDetailScreen";
+import ComingSoonScreen from "./ComingSoonScreen";
 import CreatePointScreen from "./CreatePointScreen";
+import EmergencyDetailScreen from "./emergency/EmergencyDetailScreen";
+import EmergencyFormScreen from "./emergency/EmergencyFormScreen";
+import EmergencyScreen from "./emergency/EmergencyScreen";
+import FeedingMapScreen from "./FeedingMapScreen";
+import HomeScreen from "./HomeScreen";
 import ModeratorPermissionsScreen from "./ModeratorPermissionsScreen";
+import NotificationsScreen from "./NotificationsScreen";
+import ProfileScreen from "./ProfileScreen";
+import RewardsScreen from "./RewardsScreen";
+import CampaignScreen from "./tasks/CampaignScreen";
+import MyTasksScreen from "./tasks/MyTasksScreen";
+import TaskFormScreen from "./tasks/TaskFormScreen";
+import TaskManagementScreen from "./tasks/TaskManagementScreen";
 import UserManagementScreen from "./UserManagementScreen";
-import { apiRequest, fetchAuthenticatedImage } from "../services/api";
 
-type Props = {
-  user: any;
-  onLogout: () => void;
-};
+type Route = { name: RouteName; id?: number };
+type Summary = { unread: number; latest: { id: number; title: string; message: string } | null };
 
-const sections = [
-  {
-    id: "map",
-    icon: "📍",
-    title: "Harita",
-    desc: "Yakındaki besleme noktaları",
-  },
-  {
-    id: "tasks",
-    icon: "🐾",
-    title: "Görevler",
-    desc: "Gönüllü görevlerini keşfet",
-  },
-  {
-    id: "create",
-    icon: "➕",
-    title: "Görev Oluştur",
-    desc: "Yeni besleme noktası ekle",
-  },
-  {
-    id: "emergency",
-    icon: "🚨",
-    title: "Acil Durum",
-    desc: "Yardım bildirimi oluştur",
-  },
-  {
-    id: "rewards",
-    icon: "🏆",
-    title: "Puanlar ve Rozetler",
-    desc: "Başarılarını görüntüle",
-  },
-  {
-    id: "notifications",
-    icon: "🔔",
-    title: "Bildirimler",
-    desc: "Güncellemelerini takip et",
-  },
-  {
-    id: "support",
-    icon: "💬",
-    title: "Yardım ve Destek",
-    desc: "Sorularına cevap bul",
-  },
-  { id: "profile", icon: "👤", title: "Profilim", desc: "Hesabını yönet" },
+const HOME: Route[] = [{ name: "home" }];
+const MAX_HISTORY = 30;
+const IS_WEB = Platform.OS === "web";
+const tabs: { id: RouteName; label: string }[] = [
+  { id: "home", label: "Ana Sayfa" },
+  { id: "map", label: "Harita" },
+  { id: "tasks", label: "Görevler" },
+  { id: "notifications", label: "Bildirim" },
+  { id: "profile", label: "Profil" },
 ];
+const managementTab = { id: "management" as RouteName, label: "Yönetim" };
 
-const tabs = [
-  { id: "home", icon: "⌂", label: "Ana Sayfa" },
-  { id: "map", icon: "⌖", label: "Harita" },
-  { id: "tasks", icon: "🐾", label: "Görevler" },
-  { id: "notifications", icon: "♧", label: "Bildirim" },
-  { id: "profile", icon: "♙", label: "Profil" },
-];
+type Access = Pick<CurrentUser, "role" | "trust_level" | "is_verified" | "avatar"> & { permissions: Permissions };
 
-export default function MainTabs({ user, onLogout }: Props) {
-  const [active, setActive] = useState("home");
-  const [tasksData, setTasksData] = useState<any>({ claimed: [], completed: [] });
-  const [profileData, setProfileData] = useState<any>(null);
-  const [pointsHistory, setPointsHistory] = useState<any[]>([]);
-  const [tasksLoading, setTasksLoading] = useState(false);
-  const [tasksError, setTasksError] = useState("");
-  const [proofPhotos, setProofPhotos] = useState<Record<number, string>>({});
-  const [photoLoading, setPhotoLoading] = useState<number | null>(null);
-  const [selectedTask, setSelectedTask] = useState<any>(null);
-  const visibleTabs = user?.role === "super_admin" ? [...tabs, { id: "moderator-permissions", icon: "🛡️", label: "Yetkiler" }, { id: "user-management", icon: "👥", label: "Kullanıcılar" }] : tabs;
+export default function MainTabs({ user: account, onLogout, onVerify }: { user: CurrentUser; onLogout: () => void; onVerify: () => void }) {
+  const insets = useSafeAreaInsets();
+  // Sayfa yenilendiğinde kullanıcı aynı ekranda kalır.
+  const [stack, setStack] = useState<Route[]>(() => (IS_WEB && window.history.state?.stack) || HOME);
+  const access = useLoad<Access>(() => apiRequest("/users/me/permissions"), []);
 
-  const showProofPhoto = async (taskId: number) => {
-    try {
-      setPhotoLoading(taskId);
-      const imageUrl = await fetchAuthenticatedImage(`/users/me/tasks/${taskId}/photo`);
-      setProofPhotos((current) => ({ ...current, [taskId]: imageUrl }));
-    } catch (error: any) {
-      setTasksError(error?.message || "Kanıt fotoğrafı yüklenemedi.");
-    } finally {
-      setPhotoLoading(null);
-    }
-  };
+  const route = stack[stack.length - 1];
+  const stackRef = useRef(stack);
+  stackRef.current = stack;
 
-  const loadTasks = async () => {
-    setTasksLoading(true);
-    setTasksError("");
+  const navigate: Navigate = useCallback((name, params, options) => {
+    const current = stackRef.current;
+    const top = current[current.length - 1];
+    if (top.name === name && top.id === params?.id) return;
+    const next = name === "home" ? HOME : [...(options?.replace ? current.slice(0, -1) : current), { name, id: params?.id }].slice(-MAX_HISTORY);
+    stackRef.current = next;
+    setStack(next);
+    // Web'de tarayıcının geri ve ileri tuşları da uygulama içinde gezinir.
+    if (IS_WEB) window.history[options?.replace ? "replaceState" : "pushState"]({ stack: next }, "");
+  }, []);
 
-    try {
-      const [tasks, profile, history] = await Promise.all([
-        apiRequest<any>("/users/me/tasks"),
-        apiRequest<any>("/users/me/profile"),
-        apiRequest<any>("/users/me/points/history"),
-      ]);
-
-      setTasksData(tasks);
-      setProfileData(profile);
-      setPointsHistory(Array.isArray(history) ? history : []);
-    } catch (error: any) {
-      setTasksError(error?.message || "Görevler yüklenemedi.");
-    } finally {
-      setTasksLoading(false);
-    }
-  };
+  const goBack = useCallback(() => {
+    if (IS_WEB) window.history.back();
+    else setStack((current) => (current.length > 1 ? current.slice(0, -1) : current));
+  }, []);
 
   useEffect(() => {
-    if (active === "tasks" || active === "profile") {
-      loadTasks();
+    if (IS_WEB) {
+      window.history.replaceState({ stack: stackRef.current }, "");
+      const onPop = (event: PopStateEvent) => setStack(event.state?.stack ?? HOME);
+      window.addEventListener("popstate", onPop);
+      return () => window.removeEventListener("popstate", onPop);
     }
-  }, [active]);
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (stackRef.current.length <= 1) return false;
+      goBack();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [goBack]);
 
-  const activeSection = sections.find((item) => item.id === active);
+  // Rol ve izinler oturum açıkken de değişebilir; bu iki ekrana gelindiğinde yenilenir.
+  const firstRoute = useRef(true);
+  useEffect(() => {
+    if (firstRoute.current) firstRoute.current = false;
+    else if (route.name === "home" || route.name === "management") access.reload();
+  }, [route, access.reload]);
+
+  const [unread, setUnread] = useState(0);
+  const [toast, setToast] = useState<Summary["latest"]>(null);
+  const lastSeen = useRef<number | null>(null);
+  const checkNotifications = useCallback(async () => {
+    try {
+      const summary = await apiRequest<Summary>("/notifications/summary");
+      setUnread(summary.unread);
+      const latest = summary.latest?.id ?? 0;
+      if (lastSeen.current !== null && latest > lastSeen.current) setToast(summary.latest);
+      lastSeen.current = Math.max(lastSeen.current ?? 0, latest);
+    } catch {
+      // Bağlantı yoksa bir sonraki denemede güncellenir.
+    }
+  }, []);
+
+  useEffect(() => {
+    checkNotifications();
+    const timer = setInterval(checkNotifications, 15000);
+    return () => clearInterval(timer);
+  }, [checkNotifications, route]);
+
+  useEffect(() => {
+    if (route.name === "notifications") setToast(null);
+  }, [route]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const colors = paletteFor(route.name);
+  const styles = useStyles(colors);
+
+  if (!access.data) {
+    return (
+      <View style={[styles.container, styles.center]}>
+        <LoadState loading={access.loading} error={access.error} onRetry={access.reload} />
+        {access.error ? <Pressable onPress={onLogout}><Text style={styles.logout}>Çıkış Yap</Text></Pressable> : null}
+      </View>
+    );
+  }
+
+  const { permissions, ...current } = access.data;
+  const user: CurrentUser = { ...account, ...current };
+  const isStaff = user.role !== "volunteer";
+  const visibleTabs = isStaff ? [...tabs, managementTab] : tabs;
+  const activeTab = [...stack].reverse().find((r) => visibleTabs.some((t) => t.id === r.name))?.name;
+
+  const screens: Record<RouteName, () => React.ReactNode> = {
+    home: () => (
+      <ScrollView>
+        <HomeScreen user={user} permissions={permissions} isStaff={isStaff} navigate={navigate} onVerify={onVerify} />
+      </ScrollView>
+    ),
+    map: () => <FeedingMapScreen selectedId={route.id} navigate={navigate} onBack={() => (stack.length > 1 && stack[stack.length - 2].name === "map" ? goBack() : navigate("map", undefined, { replace: true }))} />,
+    tasks: () => <MyTasksScreen permissions={permissions} navigate={navigate} />,
+    profile: () => <ProfileScreen user={user} navigate={navigate} onLogout={onLogout} onAvatarChange={access.reload} />,
+    management: () => <ManagementScreen role={user.role} permissions={permissions} navigate={navigate} />,
+    createPoint: () => <CreatePointScreen onCreated={() => navigate("map", undefined, { replace: true })} />,
+    createTask: () => <TaskFormScreen draftId={route.id} user={user} permissions={permissions} navigate={navigate} />,
+    manageTasks: () => <TaskManagementScreen permissions={permissions} navigate={navigate} />,
+    users: () => <UserManagementScreen permissions={permissions} navigate={navigate} />,
+    userDetail: () => <UserDetailScreen id={route.id!} me={user} permissions={permissions} />,
+    reports: () => <ReportsScreen permissions={permissions} navigate={navigate} />,
+    managePoints: () => <PointManagementScreen />,
+    stats: () => <StatsScreen />,
+    permissions: () => <ModeratorPermissionsScreen />,
+    notifications: () => <NotificationsScreen navigate={navigate} onRead={checkNotifications} />,
+    emergency: () => <EmergencyScreen user={user} navigate={navigate} />,
+    emergencyForm: () => <EmergencyFormScreen navigate={navigate} />,
+    emergencyDetail: () => <EmergencyDetailScreen key={route.id} id={route.id!} user={user} permissions={permissions} />,
+    manageEmergencies: () => <EmergencyManagementScreen navigate={navigate} />,
+    campaign: () => <CampaignScreen key={route.id} id={route.id!} navigate={navigate} />,
+    manageCampaigns: () => <CampaignManagementScreen navigate={navigate} />,
+    rewards: () => <RewardsScreen />,
+    support: () => <ComingSoonScreen title="Yardım ve Destek 💬" />,
+  };
 
   return (
+    <ThemeProvider value={colors}>
     <View style={styles.container}>
-      {active === "map" ?
-        <View style={styles.mapContainer}>
-          <MapScreen />
+      <View style={[styles.frame, { paddingTop: insets.top }]}>
+        <View style={styles.header}>
+          {stack.length > 1 ? (
+            <Pressable onPress={goBack} style={({ pressed }) => [styles.back, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel="Geri">
+              <Text style={styles.backText}>‹ Geri</Text>
+            </Pressable>
+          ) : null}
+          <Text style={styles.brand}>🐾 PatiDestek</Text>
+          <Text style={styles.tagline} numberOfLines={1}>{isStaff ? roleLabels[user.role] : stack.length > 1 ? "" : "Birlikte daha güçlüyüz"}</Text>
+          <Pressable onPress={() => navigate("profile")} accessibilityRole="button" accessibilityLabel="Profilim"><Avatar name={user.avatar} size={36} /></Pressable>
         </View>
-      : <ScrollView contentContainerStyle={styles.content}>
-          <View style={styles.header}>
-            <View>
-              <Text style={styles.brand}>🐾 PatiDestek</Text>
-              <Text style={styles.muted}>Birlikte daha güçlüyüz</Text>
-            </View>
-
-            <Pressable
-              onPress={() => setActive("notifications")}
-              style={styles.bell}
-            >
-              <Text style={{ fontSize: 23 }}>🔔</Text>
-            </Pressable>
-          </View>
-
-          {active === "home" ?
-            <>
-              <View style={styles.welcome}>
-                <Text style={styles.welcomeTitle}>
-                  Merhaba, {user?.full_name?.split(" ")[0] || "Gönüllü"}! 👋
-                </Text>
-                <Text style={styles.welcomeText}>
-                  Bugün sokaktaki dostlarımız için ne yapmak istersin?
-                </Text>
-              </View>
-
-              <Text style={styles.heading}>Hızlı İşlemler</Text>
-
-              <View style={styles.grid}>
-                {sections.slice(0, 4).map((item) => (
-                  <Pressable
-                    key={item.id}
-                    style={styles.quickCard}
-                    onPress={() => setActive(item.id)}
-                  >
-                    <Text style={styles.icon}>{item.icon}</Text>
-                    <Text style={styles.cardTitle}>{item.title}</Text>
-                    <Text style={styles.cardDesc}>{item.desc}</Text>
-                  </Pressable>
-                ))}
-              </View>
-
-              <Text style={styles.heading}>Diğer Bölümler</Text>
-
-              {sections.slice(4).map((item) => (
-                <Pressable
-                  key={item.id}
-                  style={styles.listCard}
-                  onPress={() => setActive(item.id)}
-                >
-                  <Text style={styles.listIcon}>{item.icon}</Text>
-
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.cardTitle}>{item.title}</Text>
-                    <Text style={styles.cardDesc}>{item.desc}</Text>
-                  </View>
-
-                  <Text style={styles.arrow}>›</Text>
-                </Pressable>
-              ))}
-            </>
-          : active === "tasks" ?
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Görevlerim 🐾</Text>
-
-              <View style={styles.taskStats}>
-                <View style={styles.taskStat}>
-                  <Text style={styles.taskStatNumber}>{profileData?.completed_feedings ?? 0}</Text>
-                  <Text style={styles.taskStatLabel}>Tamamlanan</Text>
-                </View>
-                <View style={styles.taskStat}>
-                  <Text style={styles.taskStatNumber}>{profileData?.points ?? 0}</Text>
-                  <Text style={styles.taskStatLabel}>Toplam Puan</Text>
-                </View>
-                <View style={styles.taskStat}>
-                  <Text style={styles.taskStatNumber}>{tasksData?.claimed?.length ?? 0}</Text>
-                  <Text style={styles.taskStatLabel}>Üstlenilen</Text>
-                </View>
-              </View>
-
-              {tasksLoading ?
-                <Text style={styles.sectionDesc}>Görevlerin yükleniyor...</Text>
-              : tasksError ?
-                <Text style={styles.taskError}>{tasksError}</Text>
-              : <>
-                  <Text style={styles.taskHeading}>Üstlendiğim Görevler</Text>
-                  {tasksData.claimed.length === 0 ?
-                    <Text style={styles.sectionDesc}>Şu anda üstlendiğin görev bulunmuyor.</Text>
-                  : tasksData.claimed.map((task: any) => (
-                      <View key={task.id} style={styles.taskCard}>
-                        <Text style={styles.taskCardTitle}>🐾 {task.animal_type === "cat" ? "Kedi" : task.animal_type === "dog" ? "Köpek" : "Hayvan"} · {task.need_type === "both" ? "Mama ve su" : task.need_type === "food" ? "Mama" : "Su"}</Text>
-                        <Text style={styles.taskCardDesc}>{task.description || "Açıklama yok"}</Text>
-
-                      </View>
-                    ))
-                  }
-
-                  <Text style={styles.taskHeading}>Tamamladığım Görevler</Text>
-                  {tasksData.completed.length === 0 ?
-                    <Text style={styles.sectionDesc}>Henüz tamamladığın görev bulunmuyor.</Text>
-                  : tasksData.completed.map((task: any) => (
-                      <View key={task.id} style={styles.taskCard}>
-                        <Text style={styles.taskCardTitle}>✅ {task.animal_type === "cat" ? "Kedi" : task.animal_type === "dog" ? "Köpek" : "Hayvan"} · {task.need_type === "both" ? "Mama ve su" : task.need_type === "food" ? "Mama" : "Su"}</Text>
-                        <Text style={styles.taskCardDesc}>{task.description || "Açıklama yok"}</Text>
-                        <Pressable style={[styles.backButton, { marginTop: 10 }]} onPress={() => setSelectedTask(task)}>
-                          <Text style={{ color: "#FFFFFF", fontWeight: "800" }}>Detayları Gör →</Text>
-                        </Pressable>
-                        {task.note ? <Text style={styles.taskCardDesc}>Not: {task.note}</Text> : null}
-                        <Text style={styles.taskDate}>{task.completed_at ? new Date(task.completed_at).toLocaleDateString("tr-TR") : ""}</Text>
-                        {proofPhotos[task.id] ? (
-                          <Image source={{ uri: proofPhotos[task.id] }} style={{ width: "100%", height: 190, borderRadius: 12, marginTop: 10 }} resizeMode="cover" />
-                        ) : (
-                          <Pressable style={styles.backButton} disabled={photoLoading === task.id} onPress={() => showProofPhoto(task.id)}>
-                            <Text style={{ color: "#FFFFFF", fontWeight: "800" }}>{photoLoading === task.id ? "Fotoğraf yükleniyor..." : "📷 Kanıt Fotoğrafını Gör"}</Text>
-                          </Pressable>
-                        )}
-                      </View>
-                    ))
-                  }
-
-                  <Modal
-                    visible={selectedTask !== null}
-                    transparent
-                    animationType="slide"
-                    onRequestClose={() => setSelectedTask(null)}
-                  >
-                    <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "center", padding: 20 }}>
-                      <View style={{ backgroundColor: "#FFFFFF", borderRadius: 20, padding: 20, maxHeight: "85%", width: "100%", maxWidth: 520, alignSelf: "center" }}>
-                        <ScrollView>
-                          <Text style={styles.taskHeading}>Görev Detayları</Text>
-                          {selectedTask ? (
-                            <>
-                              <Text style={styles.taskCardTitle}>
-                                🐾 {selectedTask.animal_type === "cat" ? "Kedi" : selectedTask.animal_type === "dog" ? "Köpek" : "Hayvan"} · {selectedTask.need_type === "both" ? "Mama ve su" : selectedTask.need_type === "food" ? "Mama" : "Su"}
-                              </Text>
-                              <Text style={styles.taskCardDesc}>{selectedTask.description || "Açıklama yok"}</Text>
-                              {selectedTask.note ? <Text style={styles.taskCardDesc}>Gönüllü notu: {selectedTask.note}</Text> : null}
-                              <Text style={styles.taskDate}>Tamamlanma: {selectedTask.completed_at ? new Date(selectedTask.completed_at).toLocaleString("tr-TR") : "Bilinmiyor"}</Text>
-                              <Text style={styles.historyPoints}>+10 puan</Text>
-                              {proofPhotos[selectedTask.id] ? (
-                                <Image source={{ uri: proofPhotos[selectedTask.id] }} style={{ width: "100%", height: 240, borderRadius: 14, marginTop: 14 }} resizeMode="cover" />
-                              ) : (
-                                <Pressable style={styles.backButton} disabled={photoLoading === selectedTask.id} onPress={() => showProofPhoto(selectedTask.id)}>
-                                  <Text style={{ color: "#FFFFFF", fontWeight: "800" }}>{photoLoading === selectedTask.id ? "Fotoğraf yükleniyor..." : "📷 Kanıt Fotoğrafını Gör"}</Text>
-                                </Pressable>
-                              )}
-                            </>
-                          ) : null}
-                          <Pressable style={[styles.backButton, { marginTop: 18 }]} onPress={() => setSelectedTask(null)}>
-                            <Text style={{ color: "#FFFFFF", fontWeight: "800" }}>Kapat</Text>
-                          </Pressable>
-                        </ScrollView>
-                      </View>
-                    </View>
-                  </Modal>
-
-                  <Text style={styles.taskHeading}>Puan Geçmişi</Text>
-                  {pointsHistory.length === 0 ?
-                    <Text style={styles.sectionDesc}>Henüz puan hareketi bulunmuyor.</Text>
-                  : pointsHistory.map((item: any) => (
-                      <View key={item.id} style={styles.historyRow}>
-                        <Text style={styles.taskCardDesc}>{item.reason || "Besleme tamamlandı"}</Text>
-                        <Text style={styles.historyPoints}>+{item.points} puan</Text>
-                      </View>
-                    ))
-                  }
-                </>
-              }
-
-              <Pressable style={styles.backButton} onPress={loadTasks}>
-                <Text style={styles.backText}>Yenile</Text>
-              </Pressable>
-            </View>
-          : active === "create" ? (
-              <CreatePointScreen onBack={() => setActive("home")} onCreated={() => setActive("map")} />
-            )
-          : active === "profile" ? (
-              <View style={styles.section}>
-                <Text style={styles.sectionIcon}>🐾</Text>
-                <Text style={styles.sectionTitle}>
-                  {profileData?.full_name || user?.full_name || "Gönüllü"}
-                </Text>
-                <Text style={styles.sectionDesc}>PatiDestek Gönüllü Profili</Text>
-
-                {tasksLoading ? (
-                  <Text style={styles.sectionDesc}>Profil yükleniyor...</Text>
-                ) : tasksError ? (
-                  <Text style={styles.taskError}>{tasksError}</Text>
-                ) : (
-                  <>
-                    <View style={styles.taskStats}>
-                      <View style={styles.taskStat}>
-                        <Text style={styles.taskStatNumber}>{profileData?.points ?? 0}</Text>
-                        <Text style={styles.taskStatLabel}>Toplam Puan</Text>
-                      </View>
-                      <View style={styles.taskStat}>
-                        <Text style={styles.taskStatNumber}>{profileData?.completed_feedings ?? 0}</Text>
-                        <Text style={styles.taskStatLabel}>Tamamlanan Besleme</Text>
-                      </View>
-                      <View style={styles.taskStat}>
-                        <Text style={styles.taskStatNumber}>{profileData?.created_points ?? 0}</Text>
-                        <Text style={styles.taskStatLabel}>Oluşturulan İlan</Text>
-                      </View>
-                    </View>
-
-                    <Text style={styles.taskHeading}>Gönüllü Seviyesi</Text>
-                    <Text style={styles.taskCardTitle}>
-                      🏅 {profileData?.volunteer_level || "Yeni Gönüllü"}
-                    </Text>
-
-                    <Text style={styles.taskHeading}>Güven Seviyesi</Text>
-                    <Text style={styles.taskCardTitle}>
-                      {profileData?.trust_level === 1 ? "Yeni Gönüllü" : profileData?.trust_level === 2 ? "Doğrulanmış Gönüllü" : profileData?.trust_level === 3 ? "Güvenilir Gönüllü" : profileData?.trust_level === 4 ? "Üst Düzey Güven" : "Henüz belirlenmedi"}
-                    </Text>
-
-                    <Text style={styles.taskHeading}>Kazandığım Rozetler</Text>
-                    {profileData?.badges?.length > 0 ? (
-                      profileData.badges.map((badge: any) => (
-                        <View key={badge.code} style={styles.taskCard}>
-                          <Text style={styles.taskCardTitle}>🏆 {badge.title}</Text>
-                        </View>
-                      ))
-                    ) : (
-                      <Text style={styles.sectionDesc}>Henüz rozet kazanmadın. İlk beslemeni tamamlayarak başlayabilirsin!</Text>
-                    )}
-                  </>
-                )}
-
-                <Pressable style={styles.backButton} onPress={() => setActive("home")}>
-                  <Text style={styles.backText}>Ana Sayfaya Dön</Text>
-                </Pressable>
-              </View>
-            )
-          : active === "moderator-permissions" ? (
-              <ModeratorPermissionsScreen />
-            )
-          : active === "user-management" ? (
-              <UserManagementScreen />
-            )
-          : <View style={styles.section}>
-              <Text style={styles.sectionIcon}>{activeSection?.icon || "🐾"}</Text>
-              <Text style={styles.sectionTitle}>{activeSection?.title || "PatiDestek"}</Text>
-              <Text style={styles.sectionDesc}>
-                Bu bölümün arayüzünü ve backend bağlantısını sıradaki geliştirme adımlarında tamamlayacağız.
-              </Text>
-              <Pressable style={styles.backButton} onPress={() => setActive("home")}>
-                <Text style={styles.backText}>Ana Sayfaya Dön</Text>
-              </Pressable>
-            </View>
-          }
-
-          {active === "profile" && (
-            <Pressable style={styles.logout} onPress={onLogout}>
-              <Text style={styles.logoutText}>Çıkış Yap</Text>
-            </Pressable>
-          )}
-        </ScrollView>
-      }
-
-      <View style={styles.tabBar}>
-        {visibleTabs.map((item) => (
-          <Pressable
-            key={item.id}
-            style={styles.tab}
-            onPress={() => setActive(item.id)}
-          >
-            <Text
-              style={[styles.tabIcon, active === item.id && styles.selected]}
-            >
-              {item.icon}
-            </Text>
-
-            <Text
-              style={[styles.tabLabel, active === item.id && styles.selected]}
-            >
-              {item.label}
-            </Text>
+        {toast ? (
+          <Pressable style={styles.toast} accessibilityRole="alert" onPress={() => { setToast(null); navigate("notifications"); }}>
+            <Text style={styles.toastTitle}>{toast.title}</Text>
+            <Text style={styles.toastText} numberOfLines={2}>{toast.message}</Text>
           </Pressable>
-        ))}
+        ) : null}
+        <View style={[styles.glow, styles.glowTop]} pointerEvents="none" />
+        <View style={[styles.glow, styles.glowBottom]} pointerEvents="none" />
+        <KeyboardAvoidingView style={styles.body} behavior="padding" enabled={Platform.OS !== "web"}>
+          {screens[route.name]()}
+        </KeyboardAvoidingView>
+        <View style={[styles.tabBar, { paddingBottom: 8 + insets.bottom }]} accessibilityRole="tablist">
+          {visibleTabs.map((tab) => {
+            const active = tab.id === activeTab;
+            return (
+              <Pressable key={tab.id} style={styles.tab} onPress={() => navigate(tab.id)}
+                accessibilityRole="tab" accessibilityState={{ selected: active }}>
+                <View>
+                  <View style={[styles.tabPill, active && { backgroundColor: colors.raised }]}>
+                    <Text style={styles.tabIcon}>{sectionIcon(tab.id)}</Text>
+                  </View>
+                  {tab.id === "notifications" && unread ? (
+                    <View style={styles.count} accessibilityLabel={`${unread} okunmamış bildirim`}><Text style={styles.countText}>{unread > 99 ? "99+" : unread}</Text></View>
+                  ) : null}
+                </View>
+                <Text style={[styles.tabLabel, active && [styles.selected, { color: paletteFor(tab.id).accentText }]]} numberOfLines={1}>{tab.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
     </View>
+    </ThemeProvider>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#F4F8F3",
-  },
-  mapContainer: {
-    flex: 1,
-  },
-  content: {
-    padding: 20,
-    paddingBottom: 30,
-  },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 22,
-  },
-  brand: {
-    fontSize: 23,
-    fontWeight: "900",
-    color: "#28633B",
-  },
-  muted: {
-    color: "#718477",
-    marginTop: 3,
-  },
-  bell: {
-    width: 45,
-    height: 45,
-    borderRadius: 15,
-    backgroundColor: "#E5F0E5",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  welcome: {
-    backgroundColor: "#28633B",
-    borderRadius: 22,
-    padding: 22,
-    marginBottom: 25,
-  },
-  welcomeTitle: {
-    color: "#FFFFFF",
-    fontSize: 22,
-    fontWeight: "900",
-  },
-  welcomeText: {
-    color: "#E5F2E6",
-    fontSize: 14,
-    marginTop: 9,
-    lineHeight: 21,
-  },
-  heading: {
-    fontSize: 18,
-    fontWeight: "800",
-    color: "#244B30",
-    marginBottom: 13,
-    marginTop: 5,
-  },
-  grid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    marginBottom: 22,
-  },
-  quickCard: {
-    width: "48%",
-    minHeight: 145,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 18,
-    padding: 15,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: "#E3ECE2",
-  },
-  icon: {
-    fontSize: 29,
-    marginBottom: 12,
-  },
-  cardTitle: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: "#294F34",
-  },
-  cardDesc: {
-    fontSize: 12,
-    color: "#77877A",
-    marginTop: 5,
-    lineHeight: 17,
-  },
-  listCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    borderRadius: 15,
-    padding: 15,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: "#E7EEE6",
-  },
-  listIcon: {
-    fontSize: 25,
-    marginRight: 14,
-  },
-  arrow: {
-    fontSize: 25,
-    color: "#78917D",
-  },
-  section: {
-    minHeight: 350,
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 25,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 22,
-    marginTop: 15,
-  },
-  sectionIcon: {
-    fontSize: 55,
-    marginBottom: 15,
-  },
-  sectionTitle: {
-    fontSize: 23,
-    fontWeight: "900",
-    color: "#28633B",
-  },
-  sectionDesc: {
-    textAlign: "center",
-    color: "#718477",
-    lineHeight: 22,
-    marginTop: 12,
-  },
-  backButton: {
-    marginTop: 25,
-    backgroundColor: "#28633B",
-    paddingHorizontal: 25,
-    paddingVertical: 13,
-    borderRadius: 25,
-  },
-  backText: {
-    color: "#FFFFFF",
-    fontWeight: "800",
-  },
-  taskStats: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    width: "100%",
-    marginTop: 22,
-    marginBottom: 20,
-    gap: 8,
-  },
-  taskStat: {
-    flex: 1,
-    backgroundColor: "#EAF3E9",
-    borderRadius: 15,
-    paddingVertical: 17,
-    alignItems: "center",
-  },
-  taskStatNumber: {
-    fontSize: 23,
-    fontWeight: "900",
-    color: "#28633B",
-  },
-  taskStatLabel: {
-    fontSize: 11,
-    color: "#718477",
-    marginTop: 5,
-    textAlign: "center",
-  },
-  taskHeading: {
-    alignSelf: "flex-start",
-    fontSize: 16,
-    fontWeight: "800",
-    color: "#244B30",
-    marginTop: 17,
-    marginBottom: 10,
-  },
-  taskCard: {
-    width: "100%",
-    backgroundColor: "#F7FAF6",
-    borderWidth: 1,
-    borderColor: "#E3ECE2",
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 9,
-  },
-  taskCardTitle: {
-    fontSize: 14,
-    fontWeight: "800",
-    color: "#294F34",
-  },
-  taskCardDesc: {
-    fontSize: 12,
-    color: "#718477",
-    marginTop: 6,
-  },
-  taskDate: {
-    fontSize: 11,
-    color: "#87968A",
-    marginTop: 8,
-  },
-  taskError: {
-    color: "#B33B32",
-    marginTop: 15,
-    textAlign: "center",
-  },
-  historyRow: {
-    width: "100%",
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    backgroundColor: "#F7FAF6",
-    borderRadius: 12,
-    padding: 13,
-    marginBottom: 7,
-  },
-  historyPoints: {
-    color: "#238B57",
-    fontSize: 13,
-    fontWeight: "800",
-  },
-  logout: {
-    marginTop: 20,
-    padding: 15,
-    backgroundColor: "#FCE8E6",
-    borderRadius: 13,
-    alignItems: "center",
-  },
-  logoutText: {
-    color: "#B33B32",
-    fontWeight: "800",
-  },
-  tabBar: {
-    flexDirection: "row",
-    backgroundColor: "#FFFFFF",
-    borderTopWidth: 1,
-    borderTopColor: "#E5ECE4",
-    paddingTop: 10,
-    paddingBottom: 12,
-  },
-  tab: {
-    flex: 1,
-    alignItems: "center",
-    gap: 4,
-  },
-  tabIcon: {
-    fontSize: 21,
-    color: "#849387",
-  },
-  tabLabel: {
-    fontSize: 10,
-    color: "#849387",
-    fontWeight: "600",
-  },
-  selected: {
-    color: "#28633B",
-    fontWeight: "900",
-  },
-});
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+const useStyles = createStyles((colors) => ({
+  container: { flex: 1, backgroundColor: colors.backdrop, alignItems: "center" },
+  center: { justifyContent: "center", padding: 24 },
+  frame: { flex: 1, width: "100%", maxWidth: 760, backgroundColor: colors.background, overflow: "hidden" },
+  back: { minHeight: 38, justifyContent: "center", paddingHorizontal: 13, borderRadius: 19, backgroundColor: colors.raised },
+  backText: { color: colors.accent, fontWeight: "900", fontSize: 15 },
+  toast: { backgroundColor: colors.raised, borderBottomWidth: 3, borderBottomColor: colors.accent, paddingHorizontal: 18, paddingVertical: 12 },
+  toastTitle: { color: colors.accentText, fontWeight: "900", fontSize: 15 },
+  toastText: { color: colors.text, marginTop: 3, fontSize: 13 },
+  count: { position: "absolute", top: -4, left: 26, minWidth: 19, height: 19, borderRadius: 10, backgroundColor: colors.danger, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
+  countText: { color: "#FFFFFF", fontSize: 11, fontWeight: "900" },
+  // Zemine derinlik veren, bölümün vurgu renginde iki soluk ışık
+  glow: { position: "absolute", width: 420, height: 420, borderRadius: 210, backgroundColor: colors.accent, opacity: 0.025 },
+  glowTop: { top: 40, right: -190 },
+  glowBottom: { bottom: -40, left: -210 },
+  header: { flexDirection: "row", alignItems: "center", minHeight: 58, gap: 10, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: colors.bar, borderBottomWidth: 1, borderBottomColor: colors.border },
+  brand: { fontSize: 20, fontWeight: "900", color: colors.accentText },
+  tagline: { flex: 1, textAlign: "right", fontSize: 12, color: colors.muted },
+  body: { flex: 1 },
+  tabBar: { flexDirection: "row", backgroundColor: colors.bar, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 8 },
+  tab: { flex: 1, alignItems: "center", minHeight: 44, justifyContent: "center" },
+  tabIcon: { fontSize: 20 },
+  tabPill: { minWidth: 46, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
+  tabLabel: { fontSize: 11, color: colors.muted, marginTop: 3, fontWeight: "600" },
+  selected: { fontWeight: "900" },
+  logout: { color: colors.accent, fontWeight: "800", padding: 14 },
+}));

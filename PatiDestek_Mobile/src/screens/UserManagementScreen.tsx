@@ -1,141 +1,71 @@
-﻿import React, { useEffect, useState } from "react";
-import { View, Text, Pressable, ScrollView, StyleSheet, ActivityIndicator } from "react-native";
+import React, { useState } from "react";
+import { Text, View } from "react-native";
+import Avatar from "../components/Avatar";
+import { Badge, Button, Card, Chips, Field, LoadState, Muted, Row, Screen, Stat } from "../components/ui";
 import { apiRequest } from "../services/api";
+import { createStyles, tones, useColors } from "../theme";
+import type { AppUser, Navigate, Permissions } from "../types";
+import { formatDate, parseDate, roleLabels, roleOptions } from "../utils/labels";
+import { useLoad } from "../utils/useLoad";
 
-type AppUser = {
-  id: number;
-  full_name: string;
-  email: string;
-  role: string;
-  trust_level: number;
-  is_verified: boolean;
-  is_active: boolean;
-  completed_feedings: number;
-  points: number;
-  volunteer_level: string;
-  pending_assigned_tasks: number;
-  completed_assigned_tasks: number;
-};
+export default function UserManagementScreen({ permissions, navigate }: { permissions: Permissions; navigate: Navigate }) {
+  const colors = useColors();
+  const styles = useStyles();
+  const { data, loading, error, reload } = useLoad<AppUser[]>(() => apiRequest("/moderator/users"), []);
+  const [search, setSearch] = useState("");
+  const [role, setRole] = useState("all");
 
-const roleNames: Record<string, string> = {
-  volunteer: "Gönüllü",
-  moderator: "Moderatör",
-  admin: "Yönetici",
-  super_admin: "Süper Yönetici",
-};
-
-export default function UserManagementScreen() {
-  const [users, setUsers] = useState<AppUser[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  const loadUsers = async () => {
-    try {
-      setLoading(true);
-      setError("");
-      const result = await apiRequest<AppUser[]>("/moderator/users");
-      setUsers(result);
-    } catch (e: any) {
-      setError(e?.message || "Kullanıcılar yüklenemedi.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadUsers();
-  }, []);
+  const all = data ?? [];
+  const canEdit = permissions.can_manage_users || permissions.can_manage_levels;
+  const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const isNew = (u: AppUser) => parseDate(u.created_at).getTime() >= weekAgo;
+  const query = search.trim().toLocaleLowerCase("tr-TR");
+  const users = all.filter((u) =>
+    (role === "all" || (role === "new" ? isNew(u) : role === "unverified" ? !u.is_verified : u.role === role)) &&
+    (u.full_name.toLocaleLowerCase("tr-TR").includes(query) || u.email.toLowerCase().includes(query)));
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.title}>👥 Kullanıcı Yönetimi</Text>
-      <Text style={styles.subtitle}>PatiDestek uygulamasına kayıtlı hesaplar</Text>
-
-      <View style={styles.summary}>
-        <Text style={styles.summaryNumber}>{users.length}</Text>
-        <Text style={styles.summaryLabel}>Toplam Kayıtlı Hesap</Text>
-      </View>
-
-      {loading ? (
-        <ActivityIndicator size="large" color="#28633B" style={{ marginTop: 25 }} />
-      ) : error ? (
-        <Text style={styles.error}>{error}</Text>
-      ) : users.length === 0 ? (
-        <Text style={styles.empty}>Henüz kayıtlı kullanıcı bulunmuyor.</Text>
-      ) : (
-        users.map((item) => (
-          <View key={item.id} style={styles.card}>
-            <View style={styles.userHeader}>
-              <View style={styles.avatar}>
-                <Text style={styles.avatarText}>{item.full_name?.charAt(0)?.toUpperCase() || "?"}</Text>
+    <Screen title="Kullanıcılar" subtitle={canEdit ? "En yeni kayıt en üstte. Ayrıntı ve işlemler için bir hesaba dokun." : "En yeni kayıt en üstte. Ayrıntı için bir hesaba dokun."}>
+      <LoadState loading={loading && !data} error={error} onRetry={reload} />
+      {data ? (
+        <>
+          <Row style={{ marginTop: 14 }}>
+            <Stat value={all.length} label="Toplam hesap" />
+            <Stat value={all.filter(isNew).length} label="Son 7 günde kayıt" />
+            <Stat value={all.filter((u) => !u.is_active).length} label="Pasif" />
+          </Row>
+          <Field label="Ara" value={search} onChangeText={setSearch} placeholder="İsim veya e-posta" autoCapitalize="none" autoCorrect={false} />
+          <View style={{ height: 12 }} />
+          <Chips options={[{ value: "all", label: "Tümü" }, { value: "new", label: "Yeni kayıtlar" }, { value: "unverified", label: "Doğrulanmamış" }, ...roleOptions]} value={role} onChange={setRole} />
+          {users.length === 0 ? <LoadState loading={false} error="" empty="Bu aramaya uyan hesap yok." onRetry={reload} /> : null}
+          {users.map((u) => (
+            <Card key={u.id} onPress={() => navigate("userDetail", { id: u.id })}>
+              <View style={styles.header}>
+                <Avatar name={u.avatar} size={48} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.name}>{u.full_name}</Text>
+                  <Muted>{u.email}</Muted>
+                  <Muted>Kayıt: {formatDate(u.created_at)}</Muted>
+                </View>
+                <Text style={styles.arrow}>›</Text>
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.name}>{item.full_name}</Text>
-                <Text style={styles.email}>{item.email}</Text>
-              </View>
-            </View>
-
-            <View style={styles.badges}>
-              <Text style={styles.role}>{roleNames[item.role] || item.role}</Text>
-              <Text style={[styles.status, { color: item.is_active ? "#238B57" : "#B33B32" }]}>
-                {item.is_active ? "● Aktif" : "● Pasif"}
-              </Text>
-            </View>
-
-            <View style={styles.details}>
-              <View style={styles.detail}>
-                <Text style={styles.detailValue}>{item.trust_level ?? 0}</Text>
-                <Text style={styles.detailLabel}>Güven seviyesi</Text>
-              </View>
-              <View style={styles.detail}>
-                <Text style={styles.detailValue}>{item.points ?? 0}</Text>
-                <Text style={styles.detailLabel}>Puan</Text>
-              </View>
-              <View style={styles.detail}>
-                <Text style={styles.detailValue}>{item.completed_feedings ?? 0}</Text>
-                <Text style={styles.detailLabel}>Besleme</Text>
-              </View>
-            </View>
-
-            <Text style={styles.level}>🏅 {item.volunteer_level || "Yeni Gönüllü"}</Text>
-            <Text style={styles.verified}>
-              {item.is_verified ? "✓ E-posta doğrulanmış" : "○ E-posta doğrulanmamış"}
-            </Text>
-          </View>
-        ))
-      )}
-
-      <Pressable style={styles.refresh} onPress={loadUsers} disabled={loading}>
-        <Text style={styles.refreshText}>Listeyi Yenile</Text>
-      </Pressable>
-    </ScrollView>
+              <Row style={{ marginTop: 10 }}>
+                <Badge label={roleLabels[u.role] ?? u.role} />
+                <Badge label={u.is_active ? "Aktif" : "Pasif"} color={u.is_active ? tones.green : colors.red} />
+                {!u.is_verified ? <Badge label="E-posta doğrulanmadı" color={tones.orange} /> : null}
+                <Muted>🏅 {u.volunteer_level} · {u.points} puan</Muted>
+              </Row>
+            </Card>
+          ))}
+          <Button label="Listeyi Yenile" kind="secondary" onPress={reload} loading={loading} />
+        </>
+      ) : null}
+    </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { padding: 18, paddingBottom: 35 },
-  title: { fontSize: 23, fontWeight: "900", color: "#28633B" },
-  subtitle: { color: "#718477", marginTop: 7, marginBottom: 18 },
-  summary: { backgroundColor: "#28633B", borderRadius: 17, padding: 20, alignItems: "center", marginBottom: 16 },
-  summaryNumber: { color: "#FFFFFF", fontSize: 32, fontWeight: "900" },
-  summaryLabel: { color: "#E5F2E6", marginTop: 4 },
-  card: { backgroundColor: "#FFFFFF", borderRadius: 17, padding: 15, marginBottom: 12, borderWidth: 1, borderColor: "#E3ECE2" },
-  userHeader: { flexDirection: "row", alignItems: "center" },
-  avatar: { width: 43, height: 43, borderRadius: 22, backgroundColor: "#DDEBDD", alignItems: "center", justifyContent: "center", marginRight: 11 },
-  avatarText: { color: "#28633B", fontSize: 18, fontWeight: "900" },
-  name: { color: "#294F34", fontWeight: "900", fontSize: 15 },
-  email: { color: "#849387", fontSize: 11, marginTop: 4 },
-  badges: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 14 },
-  role: { color: "#28633B", backgroundColor: "#EAF3E9", overflow: "hidden", paddingHorizontal: 11, paddingVertical: 6, borderRadius: 9, fontSize: 11, fontWeight: "800" },
-  status: { fontSize: 12, fontWeight: "800" },
-  details: { flexDirection: "row", marginTop: 14, gap: 8 },
-  detail: { flex: 1, backgroundColor: "#F4F8F3", borderRadius: 11, padding: 10, alignItems: "center" },
-  detailValue: { color: "#28633B", fontSize: 19, fontWeight: "900" },
-  detailLabel: { color: "#718477", fontSize: 10, marginTop: 3, textAlign: "center" },
-  level: { color: "#294F34", fontWeight: "700", fontSize: 12, marginTop: 13 },
-  verified: { color: "#718477", fontSize: 11, marginTop: 7 },
-  error: { color: "#B33B32", textAlign: "center", marginTop: 20 },
-  empty: { color: "#718477", textAlign: "center", marginTop: 25 },
-  refresh: { backgroundColor: "#28633B", padding: 14, borderRadius: 13, alignItems: "center", marginTop: 8 },
-  refreshText: { color: "#FFFFFF", fontWeight: "900" },
-});
+const useStyles = createStyles((colors) => ({
+  header: { flexDirection: "row", alignItems: "center", gap: 11 },
+  name: { color: colors.text, fontWeight: "900", fontSize: 15 },
+  arrow: { fontSize: 25, color: colors.muted },
+}));

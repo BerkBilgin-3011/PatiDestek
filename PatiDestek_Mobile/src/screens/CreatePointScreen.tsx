@@ -1,20 +1,21 @@
-﻿import React, { useState } from "react";
-import * as ImagePicker from "expo-image-picker";
-import * as Location from "expo-location";
+import React, { useState } from "react";
+import type { ImagePickerAsset } from "expo-image-picker";
 import {
   ActivityIndicator,
-  Image,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
+import LocationPicker from "../components/LocationPicker";
+import PhotoPicker from "../components/PhotoPicker";
+import { Hero } from "../components/ui";
 import { apiRequest, uploadPhotoRequest } from "../services/api";
+import type { Coordinates } from "../utils/device";
+import { createStyles, useColors } from "../theme";
 
 type Props = {
-  onBack: () => void;
   onCreated: () => void;
 };
 
@@ -33,70 +34,28 @@ const animalChoices: Choice[] = [
 const needChoices: Choice[] = [
   { label: "Mama", value: "food", icon: "🥣" },
   { label: "Su", value: "water", icon: "💧" },
-  { label: "Mama ve su", value: "both", icon: "🥣" },
+  { label: "Mama ve su", value: "both", icon: "🍽️" },
+  { label: "Yuva", value: "nest", icon: "🏠" },
 ];
 
-export default function CreatePointScreen({ onBack, onCreated }: Props) {
+export default function CreatePointScreen({ onCreated }: Props) {
+  const colors = useColors();
+  const styles = useStyles();
   const [animalType, setAnimalType] = useState("cat");
   const [needType, setNeedType] = useState("food");
   const [description, setDescription] = useState("");
-  const [latitude, setLatitude] = useState<number | null>(null);
-  const [longitude, setLongitude] = useState<number | null>(null);
-  const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [location, setLocation] = useState<Coordinates | null>(null);
+  const [photo, setPhoto] = useState<ImagePickerAsset | null>(null);
   const [loading, setLoading] = useState(false);
-  const [locationLoading, setLocationLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-
-  const getLocation = async () => {
-    setError("");
-    setSuccess("");
-    setLocationLoading(true);
-
-    try {
-      const permission = await Location.requestForegroundPermissionsAsync();
-
-      if (permission.status !== "granted") {
-        throw new Error("Konum izni verilmedi. Konum iznini açıp tekrar dene.");
-      }
-
-      const position = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-      });
-
-      setLatitude(position.coords.latitude);
-      setLongitude(position.coords.longitude);
-    } catch (err: any) {
-      setError(err?.message || "Konum alınamadı.");
-    } finally {
-      setLocationLoading(false);
-    }
-  };
-
-  const selectPhoto = async () => {
-    setError("");
-
-    try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ["images"] as any,
-        allowsEditing: true,
-        quality: 0.8,
-      });
-
-      if (!result.canceled && result.assets.length > 0) {
-        setPhoto(result.assets[0]);
-      }
-    } catch {
-      setError("Fotoğraf seçilirken bir hata oluştu.");
-    }
-  };
 
   const submit = async () => {
     setError("");
     setSuccess("");
 
-    if (latitude === null || longitude === null) {
-      setError("Önce görev konumunu almalısın.");
+    if (!location) {
+      setError("Önce konumu seçmelisin.");
       return;
     }
 
@@ -111,15 +70,14 @@ export default function CreatePointScreen({ onBack, onCreated }: Props) {
       const created = await apiRequest<any>("/feeding-points", "POST", {
         animal_type: animalType,
         need_type: needType,
-        latitude,
-        longitude,
+        ...location,
         description: description.trim() || null,
       });
 
       const pointId = created?.id ?? created?.data?.id;
 
       if (!pointId) {
-        throw new Error("Görev oluşturuldu ancak sunucu kayıt numarasını döndürmedi.");
+        throw new Error("Besleme noktası oluşturuldu ancak sunucu kayıt numarasını döndürmedi.");
       }
 
       if (photo) {
@@ -135,7 +93,7 @@ export default function CreatePointScreen({ onBack, onCreated }: Props) {
             mimeType,
           );
         } catch {
-          setSuccess("Görev oluşturuldu ancak fotoğraf yüklenemedi. Görevi fotoğrafsız kaydettik.");
+          setSuccess("Besleme noktası fotoğrafsız kaydedildi, fotoğraf yüklenemedi.");
           return;
         }
       }
@@ -143,7 +101,7 @@ export default function CreatePointScreen({ onBack, onCreated }: Props) {
       setSuccess("Besleme noktası başarıyla oluşturuldu!");
       onCreated();
     } catch (err: any) {
-      setError(err?.message || "Görev oluşturulamadı.");
+      setError(err?.message || "Besleme noktası oluşturulamadı.");
     } finally {
       setLoading(false);
     }
@@ -180,14 +138,7 @@ export default function CreatePointScreen({ onBack, onCreated }: Props) {
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
     >
-      <Pressable onPress={onBack} style={styles.backButton}>
-        <Text style={styles.backText}>‹ Ana Sayfaya Dön</Text>
-      </Pressable>
-
-      <Text style={styles.title}>Besleme Noktası Oluştur 🐾</Text>
-      <Text style={styles.subtitle}>
-        Yardım bekleyen dostlarımız için yeni bir besleme noktası bildir.
-      </Text>
+      <Hero title="Besleme Noktası Oluştur" subtitle="Yardım bekleyen dostlarımız için yeni bir nokta bildir." />
 
       <Text style={styles.label}>Hangi hayvan için?</Text>
       {renderChoices(animalChoices, animalType, setAnimalType)}
@@ -195,34 +146,14 @@ export default function CreatePointScreen({ onBack, onCreated }: Props) {
       <Text style={styles.label}>Hangi desteğe ihtiyaç var?</Text>
       {renderChoices(needChoices, needType, setNeedType)}
 
-      <Text style={styles.label}>Konum</Text>
-      <View style={styles.locationBox}>
-        <Text style={styles.locationText}>
-          {latitude !== null && longitude !== null
-            ? `Konum alındı: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`
-            : "Henüz konum seçilmedi."}
-        </Text>
-        <Pressable
-          style={styles.locationButton}
-          onPress={getLocation}
-          disabled={locationLoading}
-        >
-          {locationLoading ? (
-            <ActivityIndicator color="#FFFFFF" />
-          ) : (
-            <Text style={styles.buttonText}>
-              {latitude !== null ? "Konumu Yenile" : "📍 Konumumu Al"}
-            </Text>
-          )}
-        </Pressable>
-      </View>
+      <LocationPicker value={location} onChange={setLocation} />
 
       <Text style={styles.label}>Açıklama</Text>
       <TextInput
         value={description}
         onChangeText={setDescription}
         placeholder="Örneğin: Parkın girişinde 3 yavru kedi var, mama ve suya ihtiyaçları bulunuyor."
-        placeholderTextColor="#89958A"
+        placeholderTextColor={colors.placeholder}
         multiline
         maxLength={500}
         textAlignVertical="top"
@@ -231,18 +162,7 @@ export default function CreatePointScreen({ onBack, onCreated }: Props) {
       <Text style={styles.counter}>{description.length}/500</Text>
 
       <Text style={styles.label}>Fotoğraf (isteğe bağlı)</Text>
-      {photo ? (
-        <View>
-          <Image source={{ uri: photo.uri }} style={styles.preview} />
-          <Pressable onPress={() => setPhoto(null)} style={styles.removePhoto}>
-            <Text style={styles.removePhotoText}>Fotoğrafı Kaldır</Text>
-          </Pressable>
-        </View>
-      ) : (
-        <Pressable style={styles.photoButton} onPress={selectPhoto}>
-          <Text style={styles.photoButtonText}>📷 Fotoğraf Seç</Text>
-        </Pressable>
-      )}
+      <PhotoPicker photo={photo} onChange={setPhoto} />
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {success ? <Text style={styles.success}>{success}</Text> : null}
@@ -253,7 +173,7 @@ export default function CreatePointScreen({ onBack, onCreated }: Props) {
         disabled={loading}
       >
         {loading ? (
-          <ActivityIndicator color="#FFFFFF" />
+          <ActivityIndicator color={colors.onAccent} />
         ) : (
           <Text style={styles.submitText}>Besleme Noktasını Oluştur</Text>
         )}
@@ -262,39 +182,16 @@ export default function CreatePointScreen({ onBack, onCreated }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   screen: {
     flex: 1,
-    backgroundColor: "#F7FAF6",
   },
   content: {
-    padding: 20,
+    padding: 18,
     paddingBottom: 40,
   },
-  backButton: {
-    alignSelf: "flex-start",
-    paddingVertical: 8,
-    marginBottom: 12,
-  },
-  backText: {
-    color: "#28633B",
-    fontWeight: "800",
-    fontSize: 15,
-  },
-  title: {
-    color: "#214D30",
-    fontSize: 25,
-    fontWeight: "900",
-    marginBottom: 8,
-  },
-  subtitle: {
-    color: "#657367",
-    fontSize: 14,
-    lineHeight: 21,
-    marginBottom: 22,
-  },
   label: {
-    color: "#294C32",
+    color: colors.text,
     fontSize: 16,
     fontWeight: "800",
     marginTop: 18,
@@ -302,22 +199,24 @@ const styles = StyleSheet.create({
   },
   choiceRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 9,
   },
   choice: {
     flex: 1,
+    minWidth: 74,
     minHeight: 76,
     borderWidth: 1,
-    borderColor: "#DCE7DA",
+    borderColor: colors.border,
     borderRadius: 13,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
     padding: 8,
   },
   choiceActive: {
-    borderColor: "#28633B",
-    backgroundColor: "#EAF3E9",
+    borderColor: colors.accent,
+    backgroundColor: colors.raised,
     borderWidth: 2,
   },
   choiceIcon: {
@@ -325,105 +224,58 @@ const styles = StyleSheet.create({
     marginBottom: 5,
   },
   choiceText: {
-    color: "#536356",
+    color: colors.muted,
     fontSize: 12,
     fontWeight: "700",
     textAlign: "center",
   },
   choiceTextActive: {
-    color: "#28633B",
-  },
-  locationBox: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 13,
-    borderWidth: 1,
-    borderColor: "#E3ECE2",
-    padding: 14,
-    gap: 12,
-  },
-  locationText: {
-    color: "#59685B",
-    fontSize: 13,
-  },
-  locationButton: {
-    backgroundColor: "#28633B",
-    borderRadius: 10,
-    padding: 13,
-    alignItems: "center",
-  },
-  buttonText: {
-    color: "#FFFFFF",
-    fontWeight: "800",
+    color: colors.accent,
   },
   description: {
     minHeight: 110,
-    backgroundColor: "#FFFFFF",
+    outlineColor: colors.accent,
+    backgroundColor: colors.bar,
     borderWidth: 1,
-    borderColor: "#DCE7DA",
+    borderColor: colors.border,
     borderRadius: 12,
     padding: 13,
-    color: "#263B2A",
+    color: colors.text,
     fontSize: 14,
   },
   counter: {
-    color: "#829083",
+    color: colors.muted,
     fontSize: 11,
     textAlign: "right",
     marginTop: 5,
   },
-  photoButton: {
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#DCE7DA",
-    borderRadius: 12,
-    padding: 18,
-    alignItems: "center",
-  },
-  photoButtonText: {
-    color: "#28633B",
-    fontWeight: "800",
-  },
-  preview: {
-    width: "100%",
-    height: 210,
-    borderRadius: 13,
-    backgroundColor: "#EAF3E9",
-  },
-  removePhoto: {
-    alignSelf: "flex-end",
-    padding: 10,
-  },
-  removePhotoText: {
-    color: "#B33B36",
-    fontWeight: "700",
-  },
   error: {
-    color: "#B3261E",
-    backgroundColor: "#FCEDEA",
+    color: colors.red,
+    backgroundColor: colors.redSoft,
     padding: 12,
     borderRadius: 10,
     marginTop: 16,
   },
   success: {
-    color: "#28633B",
-    backgroundColor: "#EAF3E9",
+    color: colors.text,
+    backgroundColor: colors.raised,
     padding: 12,
     borderRadius: 10,
     marginTop: 16,
   },
   submitButton: {
-    backgroundColor: "#28633B",
+    backgroundColor: colors.accent,
     borderRadius: 13,
     padding: 16,
     alignItems: "center",
     marginTop: 22,
   },
   submitText: {
-    color: "#FFFFFF",
+    color: colors.onAccent,
     fontSize: 15,
     fontWeight: "900",
   },
   disabled: {
     opacity: 0.6,
   },
-});
+}));

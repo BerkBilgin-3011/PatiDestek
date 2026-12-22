@@ -1,12 +1,22 @@
-from pydantic import BaseModel, EmailStr, Field, ConfigDict
+from datetime import datetime
+from typing import Annotated
+from pydantic import BaseModel, EmailStr, Field, ConfigDict, StringConstraints, model_validator
+from app.services.avatars import avatar_for
 from app.models.entities import AnimalType, NeedType, PointStatus
 
 class RegisterIn(BaseModel):
-    full_name: str = Field(min_length=2, max_length=100)
+    full_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)]
     email: EmailStr
     password: str = Field(min_length=10, max_length=128)
+class EmailIn(BaseModel):
+    email: EmailStr
 class VerifyEmailIn(BaseModel):
-    token: str
+    email: EmailStr
+    code: str = Field(pattern=r'^\d{6}$')
+class ResetPasswordIn(VerifyEmailIn):
+    new_password: str = Field(min_length=10, max_length=128)
+class AvatarIn(BaseModel):
+    avatar: str = Field(max_length=30)
 class LoginIn(BaseModel):
     email: EmailStr
     password: str
@@ -14,9 +24,16 @@ class TokenOut(BaseModel):
     access_token: str
     refresh_token: str
     token_type: str='bearer'
+class RefreshIn(BaseModel):
+    refresh_token: str
 class UserOut(BaseModel):
     model_config=ConfigDict(from_attributes=True)
-    id: int; full_name: str; email: EmailStr; is_verified: bool; role: str; trust_level: int; is_active: bool
+    id: int; full_name: str; email: EmailStr; is_verified: bool; role: str; trust_level: int; is_active: bool; avatar: str
+    @model_validator(mode='before')
+    @classmethod
+    def _shown_avatar(cls, user):
+        # Seçim yapılmamışsa varsayılan hayvan gösterilir.
+        return {**{name: getattr(user, name) for name in cls.model_fields}, 'role': user.role.value, 'avatar': avatar_for(user.id, user.role, user.avatar)}
 class PointCreate(BaseModel):
     animal_type: AnimalType
     need_type: NeedType
@@ -28,6 +45,7 @@ class PointOut(BaseModel):
     approximate_latitude: float; approximate_longitude: float
     exact_latitude: float|None=None; exact_longitude: float|None=None
     description: str|None=None; photo_url: str|None=None
+    claimed_by_me: bool=False; nest_count: int=0; distance_km: float|None=None; created_at: datetime|None=None
 class ReportIn(BaseModel):
     point_id: int|None=None
     reported_user_id: int|None=None

@@ -1,20 +1,16 @@
-﻿import { apiRequest, setAccessToken } from './api';
+import { apiRequest, clearSession, restoreSession, setSession } from "./api";
 
 export const authService = {
   login: async (email: string, password: string) => {
-    const result = await apiRequest('/auth/login', 'POST', {
-      email,
-      password,
-    });
-    setAccessToken(result.access_token);
+    clearSession();
+    const result = await apiRequest("/auth/login", "POST", { email, password });
+    setSession(result.access_token, result.refresh_token);
     return result;
   },
 
-  getProfile: async () => {
-    return apiRequest('/users/me');
-  },
+  restore: restoreSession,
 
-  setToken: (token: string) => {
-    setAccessToken(token);
-  },
+  getProfile: () => apiRequest("/users/me"),
+
+  logout: clearSession,
 };
