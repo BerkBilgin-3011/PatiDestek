@@ -1,8 +1,19 @@
-# PatiDestek 2 haftalık road map
+# PatiDestek 3 haftalık road map
 
-Son güncelleme: 22 Aralık 2026. Plan: 23 Aralık 2026 - 5 Ocak 2027.
+Son güncelleme: 29 Aralık 2026. Plan: 23 Aralık 2026 - 12 Ocak 2027.
 
 Tikli maddelerin kodu projede var, tiksizler yapılacak. Biten 2-6. gün işleri web'de dört rolle test edildi, telefon testi 7. günde.
+
+Tiksiz her maddenin başında sorumlusunun adı yazar.
+
+## Görev dağılımı
+
+Furkan tasarıma, Berk yazılıma bakar.
+
+| Kişi | Alanı | 1. ve 2. hafta | 3. hafta |
+| --- | --- | --- | --- |
+| **Furkan** | Tasarım: uygulamanın görünümü, görseller, sahada kullanılacak malzemeler | Telefonda görünüm kontrolü, uygulama simgesi, açılış ekranı, mağaza görselleri | Afiş, kap etiketi, yuva tasarımı, son görünüm kontrolü |
+| **Berk** | Yazılım: uygulama, backend, sunucu, testler | Telefon bağlantısı, anlık bildirim, hayvan tanıma, testler, deneme APK'sı | Sunucu, veritabanı, yedekleme, güvenlik, hız, izleme, yayın paketi |
 
 ## Bitenler
 
@@ -36,8 +47,8 @@ Tikli maddelerin kodu projede var, tiksizler yapılacak. Biten 2-6. gün işleri
 
 - [x] Projenin ve veritabanının yedeğini al
 - [x] "?ifre" gibi bozuk Türkçe yazıları düzelt (uygulama ve backend)
-- [ ] Android Studio'da Gradle senkronizasyonunu doğrula
-- [ ] Uygulamayı gerçek telefonda aç ve backend'e bağla
+- [ ] **Berk:** Android Studio'da Gradle senkronizasyonunu doğrula
+- [ ] **Berk:** Uygulamayı gerçek telefonda aç ve backend'e bağla
 
 ### 2. gün, 24 Aralık: görev oluşturma
 
@@ -74,8 +85,9 @@ Tikli maddelerin kodu projede var, tiksizler yapılacak. Biten 2-6. gün işleri
 
 ### 7. gün, 29 Aralık: ara kontrol
 
-- [ ] Görev, kullanıcı ve harita akışlarını telefonda dene
-- [ ] Çıkan hataları düzelt
+- [ ] **Berk:** Görev, kullanıcı ve harita akışlarını telefonda dene
+- [ ] **Berk:** Çıkan hataları düzelt
+- [x] **Furkan:** Bütün ekranları telefonda gez, görünüm sorunlarını not et
 
 ### Ek istekler
 
@@ -107,39 +119,100 @@ Tikli maddelerin kodu projede var, tiksizler yapılacak. Biten 2-6. gün işleri
 
 ### 10. gün, 1 Ocak: telefona anlık bildirim
 
-- [ ] Firebase'i mobil uygulamaya kur
-- [ ] Telefonun bildirim kimliğini backend'e kaydet
-- [ ] Görev, onay, acil durum ve besleme noktası bildirimlerini telefonda dene
-- [ ] Bildirim tercihleri
+- [ ] **Berk:** Firebase'i mobil uygulamaya kur
+- [ ] **Berk:** Telefonun bildirim kimliğini backend'e kaydet
+- [ ] **Berk:** Görev, onay, acil durum ve besleme noktası bildirimlerini telefonda dene
+- [ ] **Berk:** Bildirim tercihleri
 
 ### 11. gün, 2 Ocak: yapay zekâ
 
-- [ ] Fotoğrafla hayvan tanıma ekranı
+- [ ] **Berk:** Fotoğrafla hayvan tanıma ekranı
 - [x] Yardım ve Destek: soru sorma, ekibe yazma ve ekibin yanıtlaması
-- [ ] Yapay zekâ yanıt vermediğinde anlaşılır hata mesajı
+- [ ] **Berk:** Yapay zekâ yanıt vermediğinde anlaşılır hata mesajı
 
 ### 12. gün, 3 Ocak: görünüm ve sağlamlık
 
 - [x] Geniş ekrandaki taşan çerçeveyi düzelt
 - [x] İnternet kesilince anlaşılır mesaj göster
-- [ ] Uygulama simgesi ve açılış ekranı
+- [ ] **Furkan:** Uygulama simgesi ve açılış ekranı tasarımı
 - [x] Profilde ad ve şifre değiştirme, hesabı silme
 - [x] Kullanıcının kendi noktasını düzenlemesi ve kaldırması
 - [x] Beslenen noktanın 12 saat sonra yeniden yardıma açılabilmesi
 - [x] Doğrulama kodunu e-postayla gönderen kod
-- [ ] Gönderici e-posta hesabını `.env` dosyasına ekle ve gerçek bir e-posta dene
+- [ ] **Berk:** Gönderici e-posta hesabını `.env` dosyasına ekle ve gerçek bir e-posta dene
 - [x] "Şifremi unuttum" akışı
 - [x] Sayfa yenilenince oturumun ve ekranın aynı kalması
+- [ ] **Berk:** Yeni simgeyi ve açılış ekranını uygulamaya ekle
 
 ### 13. gün, 4 Ocak: test
 
-- [ ] Dört rolle ayrı ayrı uçtan uca test
-- [ ] Yetkisiz istekler, fotoğraf, konum ve performans testleri
-- [ ] Çıkan hataları düzelt
+- [ ] **Furkan ve Berk:** Dört rolle ayrı ayrı uçtan uca test
+- [ ] **Berk:** Yetkisiz istekler, fotoğraf, konum ve performans testleri
+- [ ] **Berk:** Çıkan hataları düzelt
 
 ### 14. gün, 5 Ocak: yayın hazırlığı
 
-- [ ] Kalıcı uygulama kimliği ve imzalama anahtarı
-- [ ] Gizlilik politikası
-- [ ] APK ve AAB oluştur
-- [ ] Google Play için gereken bilgi ve görselleri hazırla
+- [ ] **Berk:** Kalıcı uygulama kimliği ve imzalama anahtarı
+- [ ] **Berk:** Gizlilik politikası
+- [ ] **Berk:** Telefonda denenecek APK'yı oluştur
+- [ ] **Furkan:** Google Play tanıtım yazısı ve görsellerini hazırla
+
+## 3. hafta: altyapı güçlendirme
+
+Hafta sonunda uygulama internetteki kendi sunucusunda, yedekli ve izlenir şekilde çalışır. Yayın paketi hazır olur.
+
+### 15. gün, 6 Ocak: sunucu
+
+- [ ] **Berk:** Backend'i internette çalışan bir sunucuya kur
+- [ ] **Berk:** Alan adını ve HTTPS'i bağla
+- [ ] **Furkan:** Uygulamayı tanıtan QR kodlu afişi tasarla
+
+### 16. gün, 7 Ocak: veritabanı
+
+- [ ] **Berk:** SQLite'tan PostgreSQL'e geç ve verileri eksiksiz taşı
+- [ ] **Berk:** Veritabanı değişikliklerini sürüm sürüm uygulayan sistemi kur
+- [ ] **Furkan:** Mama ve su kapları için etiket tasarla
+
+### 17. gün, 8 Ocak: yedek ve fotoğraflar
+
+- [ ] **Berk:** Her gece otomatik yedek al ve bir yedeği geri yüklemeyi dene
+- [ ] **Berk:** Fotoğrafları kalıcı depolamaya taşı, listeler için küçük kopyalarını üret
+- [ ] **Furkan:** Sokak yuvası tasarımını ölçü ve malzeme listesiyle hazırla
+
+### 18. gün, 9 Ocak: güvenlik
+
+- [ ] **Berk:** Sunucudaki gizli anahtarları yenile ve güvenli yerde sakla
+- [ ] **Berk:** Giriş ve istek sınırlarını sunucu yeniden başlasa da koruyacak hâle getir
+- [ ] **Furkan:** Afiş, etiket ve yuva tasarımlarını baskıya ve üretime hazır hâle getir
+
+### 19. gün, 10 Ocak: hız
+
+- [ ] **Berk:** Uzun listeleri ve haritadaki noktaları parça parça yükle
+- [ ] **Berk:** Herkese giden bildirimleri arka planda gönder
+- [ ] **Berk:** Aynı anda çok sayıda kullanıcıyla yük testi yap
+
+### 20. gün, 11 Ocak: izleme
+
+- [ ] **Berk:** GitHub'a her gönderimde testleri otomatik çalıştır
+- [ ] **Berk:** Sunucu hata verdiğinde veya kapandığında uyarı gelsin
+- [ ] **Furkan:** Uygulamanın son hâlini telefonda görünüm açısından kontrol et
+
+### 21. gün, 12 Ocak: yayın paketi
+
+- [ ] **Berk:** Uygulamayı yeni sunucuya bağla, APK ve AAB'yi oluştur
+- [ ] **Furkan:** Mağaza görsellerini son ekranlarla güncelle
+- [ ] **Furkan ve Berk:** Yayın paketini telefonda baştan sona dene
+
+## Takvimin tutması için gerekenler
+
+Bunlar gecikirse ilgili gün kayar. Hepsinin takibi Berk'te.
+
+| Gereken | En geç | Neden |
+| --- | --- | --- |
+| Android telefon ve USB kablosu | 1. gün | Gerçek cihaz testi |
+| Firebase projesine erişim | 10. gün | Anlık bildirim |
+| OpenAI API anahtarı (yalnızca backend'in `.env` dosyasında) | 11. gün | Hayvan tanıma |
+| Gönderici e-posta hesabı | 12. gün | Doğrulama ve şifre sıfırlama kodları |
+| İnternette çalışan bir sunucu | 15. gün | Backend şu an yalnızca bu bilgisayarda çalışıyor |
+| Alan adı | 15. gün | HTTPS ve uygulamanın sabit sunucu adresi |
+| Google Play geliştirici hesabı | 21. gün | Mağazaya yükleme |
